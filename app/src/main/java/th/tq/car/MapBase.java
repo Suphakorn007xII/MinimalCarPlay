@@ -21,6 +21,7 @@ abstract class MapBase {
     void permissionResult() {}
     void lowMemory() {}
     void destroy() {}
+    boolean clearRoute() { return false; }
 
     void search() {
         EditText input=new EditText(a);

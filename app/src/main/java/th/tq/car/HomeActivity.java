@@ -289,7 +289,10 @@ public final class HomeActivity extends Activity {
         fullPanel("split");
         map.start(query.trim());
     }
-    void endDirections() { message("กดหยุดนำทางใน Google Maps");open("Maps"); }
+    void endDirections() {
+        if(map.clearRoute()) { message("ล้างเส้นในคู่จอแล้ว • การนำทางภายนอกหยุดใน Google Maps");return; }
+        message("กดหยุดนำทางใน Google Maps");open("Maps");
+    }
     String musicName() {
         if (prefs.contains("musicProvider")) return prefs.getString("musicProvider","Spotify");
         return getPackageManager().getLaunchIntentForPackage(packageFor("Spotify"))==null &&
