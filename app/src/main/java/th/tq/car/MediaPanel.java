@@ -1,16 +1,19 @@
 package th.tq.car;
 
+import android.app.AlertDialog;
 import android.content.ComponentName;
 import android.graphics.Bitmap;
 import android.graphics.drawable.GradientDrawable;
 import android.media.AudioManager;
 import android.media.MediaMetadata;
 import android.media.session.MediaController;
+import android.media.session.MediaSession;
 import android.media.session.MediaSessionManager;
 import android.media.session.PlaybackState;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.view.KeyEvent;
+import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
@@ -44,25 +47,30 @@ final class MediaPanel {
         view.setBackground(bg);
         view.setPadding(a.p(22), a.p(6), a.p(22), a.p(12));
         LinearLayout top = a.row();
-        providerIcon=a.image(R.drawable.spotify,"เปิดแอปเพลง",v -> a.open(a.musicName()));
-        provider=a.text("",20,v -> a.open(a.musicName()));
+        providerIcon=a.image(R.drawable.spotify,"เลือกวิดเจ็ตเพลง",v -> a.widgets.choose("เพลง"));
+        provider=a.text("",20,v -> a.widgets.choose("เพลง"));
         provider.setOnLongClickListener(v -> {
             String[] apps={"Spotify","YouTube Music"};
             a.choose("แอปเพลง",apps,i -> {
                 a.prefs.edit().putString("musicProvider",apps[i]).apply();
                 refreshSource();
+                a.home();
             });
             return true;
         });
         a.add(top,providerIcon,56,56);
         a.flex(top,provider,1);
+        a.add(top,a.text("คิวเพลง",18,v -> queue()),88,56);
         a.add(top, a.image(R.drawable.expand, "ขยายเพลง", v -> a.expand("เพลง")), 56, 56);
         a.add(view, top, -1, 62);
-        art = a.image(R.drawable.sunset, "เปิดแอปเพลง", v -> a.open(a.musicName()));
+        art = a.image(R.drawable.sunset, "เล่นหรือพัก", v -> key(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE));
         art.setScaleType(ImageView.ScaleType.FIT_CENTER);
         a.flex(view, art, 1);
-        title = a.text("", 27, v -> a.open(a.musicName()));
-        artist = a.text("", 19, v -> a.system(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
+        title = a.text("", 27, v -> queue());
+        artist = a.text("", 19, v -> {
+            if(!access) a.system(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS);
+            else queue();
+        });
         artist.setTextColor(0xffd0c3cb);
         a.add(view, title, -1, 44);
         a.add(view, artist, -1, 35);
@@ -92,7 +100,7 @@ final class MediaPanel {
 
     void refreshSource() {
         String name=a.musicName();
-        provider.setText(name+"  ↗");
+        provider.setText(name+"  ▾");
         try { providerIcon.setImageDrawable(a.getPackageManager().getApplicationIcon(a.packageFor(name))); }
         catch(android.content.pm.PackageManager.NameNotFoundException missing) {
             providerIcon.setImageResource(name.equals("Spotify")?R.drawable.spotify:R.drawable.yt);
@@ -132,9 +140,9 @@ final class MediaPanel {
 
     private void update() {
         MediaMetadata data = current == null ? null : current.getMetadata();
-        title.setText(data == null ? "เปิด "+a.musicName() : data.getDescription().getTitle());
+        title.setText(data == null ? "เลือกเพลง / เล่นต่อ" : data.getDescription().getTitle());
         artist.setText(!access ? "แตะเพื่ออนุญาตการแสดงข้อมูลเพลง" :
-                data == null ? "เริ่มเล่นเพลงในแอปแล้วกลับ Home" : data.getDescription().getSubtitle());
+                data == null ? "ยังไม่มีเพลง • แตะชื่อแอปเพื่อเลือกวิดเจ็ต" : data.getDescription().getSubtitle());
         Bitmap cover = data == null ? null : data.getDescription().getIconBitmap();
         if (cover == null) art.setImageResource(R.drawable.sunset);
         else art.setImageBitmap(cover);
@@ -160,17 +168,76 @@ final class MediaPanel {
         times.setText(seek.getMax() == 0 ? "" : format(seek.getProgress()) + "  /  " + format(seek.getMax()));
     }
 
+    private boolean supports(long action) {
+        PlaybackState state=current==null?null:current.getPlaybackState();
+        return state!=null && (state.getActions()&action)!=0;
+    }
+
+    private void queue() {
+        if(current==null) { inactive();return; }
+        MediaController session=current;
+        List<MediaSession.QueueItem> items=session.getQueue();
+        if(items!=null && !items.isEmpty() && supports(PlaybackState.ACTION_SKIP_TO_QUEUE_ITEM)) {
+            String[] labels=new String[items.size()];
+            for(int i=0;i<items.size();i++) labels[i]=String.valueOf(items.get(i).getDescription().getTitle());
+            a.choose("คิวเพลง • "+a.musicName(),labels,i->{
+                if(session==current) session.getTransportControls().skipToQueueItem(items.get(i).getQueueId());
+            });
+        } else if(supports(PlaybackState.ACTION_PLAY_FROM_SEARCH)) {
+            EditText input=new EditText(a);
+            input.setHint("ชื่อเพลงหรือศิลปิน");input.setSingleLine();
+            new AlertDialog.Builder(a).setTitle("เล่นจาก "+a.musicName()).setView(input)
+                .setPositiveButton("เล่น",(d,i)->{
+                    String query=input.getText().toString().trim();
+                    if(session==current && !query.isEmpty()) playSearch(query);
+                }).setNegativeButton("ยกเลิก",null).show();
+        } else {
+            a.choose("แอปไม่แชร์คิวเพลง",new String[]{"เพลงก่อนหน้า","เล่น / พัก","เพลงถัดไป","เลือกวิดเจ็ต"},i->{
+                if(i==3) a.widgets.choose("เพลง");
+                else key(new int[]{KeyEvent.KEYCODE_MEDIA_PREVIOUS,KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+                        KeyEvent.KEYCODE_MEDIA_NEXT}[i]);
+            });
+        }
+    }
+
+    boolean playSearch(String query) {
+        if(!supports(PlaybackState.ACTION_PLAY_FROM_SEARCH)) return false;
+        current.getTransportControls().playFromSearch(query,null);
+        return true;
+    }
+
+    private void inactive() {
+        String[] choices={"เล่นต่อจากแอปล่าสุดของระบบ","เลือกวิดเจ็ต "+a.musicName(),
+                "เปิด "+a.musicName()+" ครั้งแรก ↗","อนุญาตข้อมูลเพลง"};
+        a.choose(access?"ยังไม่มีเซสชันเพลง • "+a.musicName():"ยังไม่ได้อนุญาตข้อมูลเพลง",choices,i->{
+            if(i==0) dispatch(KeyEvent.KEYCODE_MEDIA_PLAY);
+            if(i==1) a.widgets.choose("เพลง");
+            if(i==2) a.open(a.musicName());
+            if(i==3) a.system(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS);
+        });
+    }
+
     void key(int code) {
-        if(current!=null) {
-            current.dispatchMediaButtonEvent(new KeyEvent(KeyEvent.ACTION_DOWN,code));
-            current.dispatchMediaButtonEvent(new KeyEvent(KeyEvent.ACTION_UP,code));
+        if(current==null) {
+            if(!access && a.getSystemService(AudioManager.class).isMusicActive()) dispatch(code);
+            else if(code!=KeyEvent.KEYCODE_MEDIA_PAUSE) inactive();
             return;
         }
+        PlaybackState state=current.getPlaybackState();
+        MediaController.TransportControls controls=current.getTransportControls();
+        if(code==KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+            code=state!=null && state.getState()==PlaybackState.STATE_PLAYING?
+                    KeyEvent.KEYCODE_MEDIA_PAUSE:KeyEvent.KEYCODE_MEDIA_PLAY;
+        switch(code) {
+            case KeyEvent.KEYCODE_MEDIA_NEXT:controls.skipToNext();break;
+            case KeyEvent.KEYCODE_MEDIA_PREVIOUS:controls.skipToPrevious();break;
+            case KeyEvent.KEYCODE_MEDIA_PLAY:controls.play();break;
+            case KeyEvent.KEYCODE_MEDIA_PAUSE:controls.pause();break;
+        }
+    }
+
+    private void dispatch(int code) {
         AudioManager audio = a.getSystemService(AudioManager.class);
-        if(access || (!audio.isMusicActive() && code==KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)) {
-            if(code!=KeyEvent.KEYCODE_MEDIA_PAUSE) a.open(a.musicName());
-            return;
-        }
         audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, code));
         audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, code));
     }

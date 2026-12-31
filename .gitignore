@@ -6,6 +6,8 @@ build/
 *.keystore
 *-PRIVATE.apk*
 gemini-test.key
+key.txt
+gemini.txt
 .gradle/
 local.properties
 .idea/

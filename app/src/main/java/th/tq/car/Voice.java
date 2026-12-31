@@ -202,8 +202,11 @@ final class Voice {
         if(s.matches(".*(หน้าแรก|หน้าหลัก|หน้าโฮม).*")) { a.home();return; }
         if(s.matches(".*(แอปทั้งหมด|แอพทั้งหมด).*")) { a.drawer();return; }
         if(s.contains("กล้อง")) { a.open("กล้อง 360°");return; }
-        if(s.matches("(เปิด)?(youtubemusic|ยูทูบมิวสิค|ยูทูปมิวสิค)")) { a.open("YouTube Music");return; }
-        if(s.matches("(เปิด)?(googlemaps?|กูเกิลแมป|กูเกิลแมพ)")) { a.open("Google Maps");return; }
+        if(s.matches("(เปิด)?(youtubemusic|ยูทูบมิวสิค|ยูทูปมิวสิค)")) {
+            a.prefs.edit().putString("musicProvider","YouTube Music").apply();
+            a.media.refreshSource();a.fullPanel("เพลง");return;
+        }
+        if(s.matches("(เปิด)?(googlemaps?|กูเกิลแมป|กูเกิลแมพ)")) { a.fullPanel("Maps");return; }
         if(s.contains("แผนที่เต็มจอ")) { a.fullPanel("Maps");return; }
         if(s.contains("เพลงเต็มจอ")) { a.fullPanel("เพลง");return; }
         if(s.matches(".*(?<!เ)ปิดเสียง.*")) { a.change(true,0,false);return; }
@@ -255,15 +258,15 @@ final class Voice {
             case "home":a.home();break;
             case "apps":a.drawer();break;
             case "map":
-                if(q.isEmpty()) a.open("Maps");
+                if(q.isEmpty()) a.fullPanel("Maps");
                 else if(!a.launch(new Intent(Intent.ACTION_VIEW,Uri.parse("google.navigation:q="+q))
                         .setPackage(a.packageFor("Google Maps"))))
                     a.url("https://www.google.com/maps/dir/?api=1&destination="+q);
                 break;
             case "music":
                 String player=a.musicName();
-                if(q.isEmpty()) a.open(player);
-                else {
+                if(q.isEmpty()) a.media.key(KeyEvent.KEYCODE_MEDIA_PLAY);
+                else if(!a.media.playSearch(query)) {
                     Intent search=new Intent(android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
                         .putExtra(android.app.SearchManager.QUERY,query).setPackage(a.packageFor(player));
                     if(!a.launch(search)) a.url((player.equals("Spotify")?"https://open.spotify.com/search/":

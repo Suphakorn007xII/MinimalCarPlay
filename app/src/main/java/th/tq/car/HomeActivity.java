@@ -22,7 +22,6 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.WindowManager;
 import android.widget.*;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -45,8 +44,12 @@ public final class HomeActivity extends Activity {
     private float scale;
     private LinearLayout content, dock;
     private TextView volume, light;
+    private SeekBar volumeSlider, lightSlider;
+    private TextView volumeTitle, lightTitle, lightAccess;
+    private boolean lightPrompt;
     private AudioManager audio;
     private MapPanel map;
+    PanelWidgets widgets;
     MediaPanel media;
     SharedPreferences prefs;
     private Voice voice;
@@ -58,6 +61,7 @@ public final class HomeActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         prefs = getSharedPreferences("launcher", MODE_PRIVATE);
+        widgets = new PanelWidgets(this,state);
         updates = new Updates(this);
         migrateDock();
         audio = getSystemService(AudioManager.class);
@@ -84,6 +88,8 @@ public final class HomeActivity extends Activity {
         add(bar, assistant,286,56);
         LinearLayout right = row();
         right.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        add(right, text("Wi-Fi",19,v -> connections(true)),104,60);
+        add(right, text("Bluetooth",19,v -> connections(false)),132,60);
         add(right, text("⚙  ตั้งค่า",22,v -> settings(0)),140,60);
         flex(bar,right,1);
         flex(root,bar,9);
@@ -95,8 +101,9 @@ public final class HomeActivity extends Activity {
         map = new MapPanel(this);
         setContentView(root);
         drawDock();
-        if (prefs.contains("light")) brightness(prefs.getInt("light",100));
-        home();
+        // Old releases stored a window-only override. Never apply it to the whole device.
+        if (prefs.contains("light")) prefs.edit().remove("light").apply();
+        page="home";
     }
 
     private void immersive() {
@@ -105,7 +112,23 @@ public final class HomeActivity extends Activity {
     }
     @Override public void onWindowFocusChanged(boolean focus) {
         super.onWindowFocusChanged(focus);
-        if (focus) immersive();
+        if (focus) {
+            immersive();
+            if (resumed) levels();
+        }
+    }
+    @Override protected void onStart() {
+        super.onStart();
+        widgets.start();
+        if(page.equals("home")) drawPanels();
+    }
+    @Override protected void onStop() {
+        widgets.stop();
+        super.onStop();
+    }
+    @Override protected void onSaveInstanceState(Bundle state) {
+        widgets.save(state);
+        super.onSaveInstanceState(state);
     }
     @Override protected void onResume() {
         super.onResume();
@@ -137,6 +160,7 @@ public final class HomeActivity extends Activity {
     }
     @Override protected void onActivityResult(int request,int result,Intent data) {
         super.onActivityResult(request,result,data);
+        widgets.result(request,result);
         if (request == Updates.PERMISSION) updates.permissionResult();
         if (request == Voice.IMPORT && result == RESULT_OK && data != null && data.getData()!=null)
             voice.importKey(data.getData(), () -> settings(3));
@@ -195,11 +219,18 @@ public final class HomeActivity extends Activity {
     void system(String action) {
         if (!launch(new Intent(action))) message("เครื่องนี้ไม่รองรับเมนูนี้");
     }
+    private void connections(boolean wifi) {
+        if(wifi && Build.VERSION.SDK_INT>=29 && launch(new Intent(Settings.Panel.ACTION_WIFI))) return;
+        if(!launch(new Intent(wifi?Settings.ACTION_WIFI_SETTINGS:Settings.ACTION_BLUETOOTH_SETTINGS)))
+            system(Settings.ACTION_SETTINGS);
+    }
     void url(String url) {
         if (!launch(new Intent(Intent.ACTION_VIEW,Uri.parse(url)))) message("ไม่พบแอปที่รองรับ");
     }
     private void clear(String name) {
-        page = name;map.visible(false);content.removeAllViews();
+        page = name;map.visible(false);content.removeAllViews();widgets.clear();
+        volumeSlider=lightSlider=null;
+        volumeTitle=lightTitle=lightAccess=null;
     }
     void home() { full = ""; drawPanels(); }
     void fullPanel(String name) { full = name;drawPanels(); }
@@ -210,9 +241,6 @@ public final class HomeActivity extends Activity {
         return getPackageManager().getLaunchIntentForPackage(packageFor("Spotify"))==null &&
                 getPackageManager().getLaunchIntentForPackage(packageFor("YouTube Music"))!=null?"YouTube Music":"Spotify";
     }
-    private String panelLabel(String name) {
-        return name.equals("เพลง")?musicName():name.equals("Maps")?"Google Maps":name;
-    }
     private void choosePanel(int index) {
         choose("เลือกแอป • "+(index==0?"ซ้าย":"ขวา"),PANELS,n -> {
             // Both music providers share one controller view. Never attach it twice.
@@ -222,7 +250,8 @@ public final class HomeActivity extends Activity {
             if (side(1-index).equals(kind)) edit.putString("panel"+(1-index),side(index));
             edit.putString("panel"+index,kind).apply();
             media.refreshSource();
-            settings(0);
+            home();
+            if(!kind.equals("YouTube")) widgets.choose(kind);
         });
     }
     private void drawPanels() {
@@ -237,6 +266,10 @@ public final class HomeActivity extends Activity {
         map.visible(resumed && map.view.getParent() != null);
     }
     private View panel(String name) {
+        if(name.equals("Maps") || name.equals("เพลง")) {
+            View widget=widgets.view(name);
+            if(widget!=null) return widget;
+        }
         if (name.equals("Maps")) return map.view;
         if (name.equals("เพลง")) return media.view;
         LinearLayout video = column();video.setBackground(bg(0xff1b202a));
@@ -313,18 +346,81 @@ public final class HomeActivity extends Activity {
         return group;
     }
     private int brightness() {
-        return prefs.getInt("light",Math.round(Settings.System.getInt(getContentResolver(),
-                Settings.System.SCREEN_BRIGHTNESS,255)*100f/255));
+        int raw=Settings.System.getInt(getContentResolver(),Settings.System.SCREEN_BRIGHTNESS,-1);
+        return raw<0 || raw>255 ? -1 : Math.round(raw*100f/255);
     }
-    private void brightness(int level) {
-        int value = Math.max(5,Math.min(100,level));
-        WindowManager.LayoutParams lp = getWindow().getAttributes();
-        lp.screenBrightness = value/100f; getWindow().setAttributes(lp);
-        prefs.edit().putInt("light",value).apply();
+    private boolean automaticLight() {
+        return Settings.System.getInt(getContentResolver(),Settings.System.SCREEN_BRIGHTNESS_MODE,
+                Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)==Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC;
+    }
+    private void requestLightAccess() {
+        Intent permission=new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS,Uri.parse("package:"+getPackageName()));
+        if(!launch(permission) && !launch(new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS)))
+            system(Settings.ACTION_DISPLAY_SETTINGS);
+    }
+    private boolean writeDisplaySetting(String setting,int value) {
+        try {
+            if(Settings.System.canWrite(this) && Settings.System.putInt(getContentResolver(),setting,value))
+                return true;
+        } catch(SecurityException | IllegalArgumentException denied) {
+            // Some head units reserve backlight control for their own Settings app.
+        }
+        message("ระบบไม่อนุญาตให้ปรับแสง • ลองใช้เมนูจอภาพของรถ");
+        return false;
+    }
+    private void lightOptions() {
+        if(lightPrompt) return;
+        boolean allowed=Settings.System.canWrite(this);
+        if(allowed && (brightness()<0 || !automaticLight())) {
+            system(Settings.ACTION_DISPLAY_SETTINGS);
+            return;
+        }
+        lightPrompt=true;
+        new AlertDialog.Builder(this)
+            .setTitle(allowed?"เปิดความสว่างอัตโนมัติอยู่":"สิทธิ์ปรับความสว่างระบบ")
+            .setMessage(allowed?"เปลี่ยนเป็นปรับแสงเองทั้งเครื่องหรือไม่? เปิดอัตโนมัติกลับได้ที่เมนูจอภาพ":
+                    "อนุญาตให้ Minimal CarPlay แก้ไขการตั้งค่าระบบ แล้วกลับมาปรับแสงอีกครั้ง ค่าจะมีผลกับแอปอื่นด้วย")
+            .setPositiveButton(allowed?"ปรับเอง":"เปิดหน้าสิทธิ์",(d,i)->{
+                if(allowed) {
+                    writeDisplaySetting(Settings.System.SCREEN_BRIGHTNESS_MODE,Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL);
+                    levels();
+                } else requestLightAccess();
+            })
+            .setNeutralButton("จอภาพระบบ",(d,i)->system(Settings.ACTION_DISPLAY_SETTINGS))
+            .setNegativeButton("ยกเลิก",null)
+            .setOnDismissListener(d->lightPrompt=false).show();
+    }
+    private void setBrightness(int value,boolean relative) {
+        int current=brightness();
+        if(!Settings.System.canWrite(this) || automaticLight() || current<0) {
+            lightOptions();
+            return;
+        }
+        int target=Math.min(100,Math.max(5,relative?current+value:value));
+        if(relative && value<0 && target>=current) return;
+        writeDisplaySetting(Settings.System.SCREEN_BRIGHTNESS,Math.round(target*255f/100));
     }
     private void levels() {
-        volume.setText(String.valueOf(audio.getStreamVolume(AudioManager.STREAM_MUSIC)));
-        light.setText(brightness()+"%");
+        int sound=audio.getStreamVolume(AudioManager.STREAM_MUSIC);
+        int percent=brightness();
+        String level=percent<0?"—":percent+"%";
+        volume.setText(String.valueOf(sound));
+        light.setText(level);
+        if(volumeSlider==null) return;
+        int max=audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+        boolean fixed=audio.isVolumeFixed(),allowed=Settings.System.canWrite(this),auto=automaticLight();
+        volumeTitle.setText("เสียงสื่อ Android   "+sound+" / "+max+(fixed?"  •  รถควบคุมระดับเสียง":""));
+        lightTitle.setText("ความสว่างระบบ   "+level+(auto?"  •  อัตโนมัติ":""));
+        volumeSlider.setEnabled(!fixed);
+        lightSlider.setEnabled(allowed && !auto && percent>=0);
+        if(!volumeSlider.isPressed()) {
+            volumeSlider.setMax(max);
+            if(Build.VERSION.SDK_INT>=28) volumeSlider.setMin(audio.getStreamMinVolume(AudioManager.STREAM_MUSIC));
+            volumeSlider.setProgress(sound);
+        }
+        if(!lightSlider.isPressed()) lightSlider.setProgress(Math.max(0,percent));
+        lightAccess.setText(!allowed?"อนุญาตให้ปรับแสงระบบ":percent<0?"เปิดการตั้งค่าจอภาพของรถ":
+                auto?"เปลี่ยนเป็นปรับแสงเอง":"ซิงก์แสงระบบแล้ว  •  ตั้งค่าจอภาพ ↗");
     }
     void change(boolean sound,int value,boolean relative) {
         int stream = AudioManager.STREAM_MUSIC;
@@ -334,7 +430,7 @@ public final class HomeActivity extends Activity {
                 audio.setStreamVolume(stream,Math.max(0,Math.min(audio.getStreamMaxVolume(stream),target)),0);
                 if (audio.isVolumeFixed()) message("เครื่องใช้ตัวควบคุมเสียงของรถ");
             } catch (SecurityException denied) { message("ระบบไม่อนุญาตให้ปรับเสียง"); }
-        } else brightness(value+(relative?brightness():0));
+        } else setBrightness(value,relative);
         levels();
     }
 
@@ -455,12 +551,15 @@ public final class HomeActivity extends Activity {
                     }));
             for (int i=0;i<2;i++) {
                 int slot=i;
-                option(body,(i==0?"ซ้าย":"ขวา")+"     "+panelLabel(side(i)),v -> choosePanel(slot));
+                String kind=side(i);
+                String label=kind.equals("เพลง")?musicName():kind.equals("Maps")?"แผนที่ / Google Maps":kind;
+                option(body,(i==0?"ซ้าย":"ขวา")+"     "+label+"   ▾",v -> choosePanel(slot));
             }
             option(body,"สลับซ้าย / ขวา",v -> {
                 prefs.edit().putString("panel0",side(1)).putString("panel1",side(0)).apply();settings(0);
             });
             option(body,"กลับ Home เพื่อดูผล",v -> home());
+            add(body,text("เลือกแอปเพื่อใช้แผงควบคุมหรือวิดเจ็ตที่แอปรองรับ",18,null),-1,48);
         } else if (tab==1) {
             for (int i=0;i<DOCK.length;i++) {
                 int slot=i;
@@ -469,22 +568,28 @@ public final class HomeActivity extends Activity {
             add(body,text("กดค้างที่ปุ่มลัดด้านล่างเพื่อเปลี่ยนแอปหรือคืนค่าเดิม",19,null),-1,60);
         } else if (tab==2) {
             for (boolean sound : new boolean[]{true,false}) {
-                add(body,text(sound?"เสียงสื่อ Android":"ความสว่างเฉพาะ Launcher",21,null),-1,54);
+                TextView title=text("",21,null);
+                add(body,title,-1,54);
                 SeekBar slider=new SeekBar(this);
-                slider.setMax(sound?audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC):100);
-                slider.setProgress(sound?audio.getStreamVolume(AudioManager.STREAM_MUSIC):brightness());
+                if(sound) { volumeSlider=slider;volumeTitle=title; }
+                else { lightSlider=slider;lightTitle=title;slider.setMax(100); }
+                slider.setContentDescription(sound?"เสียงสื่อ Android":"ความสว่างระบบ");
                 slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
                     public void onProgressChanged(SeekBar bar,int value,boolean user) { if (user) change(sound,value,false); }
                     public void onStartTrackingTouch(SeekBar bar) {}
-                    public void onStopTrackingTouch(SeekBar bar) {}
+                    public void onStopTrackingTouch(SeekBar bar) { handler.post(HomeActivity.this::levels); }
                 });
                 add(body,slider,-1,70);
             }
-            option(body,"ใช้ความสว่างตามระบบ",v -> {
-                prefs.edit().remove("light").apply();
-                WindowManager.LayoutParams lp=getWindow().getAttributes();
-                lp.screenBrightness=-1;getWindow().setAttributes(lp);settings(2);
-            });
+            lightAccess=button("",v -> lightOptions());
+            add(body,lightAccess,-1,68);
+            add(body,new View(this),-1,12);
+            LinearLayout actions=row();
+            flex(actions,button("เสียงระบบ ↗",v -> system(Settings.ACTION_SOUND_SETTINGS)),1);
+            add(actions,new View(this),12,-1);
+            flex(actions,button("จอภาพระบบ ↗",v -> system(Settings.ACTION_DISPLAY_SETTINGS)),1);
+            add(body,actions,-1,64);
+            levels();
         } else if (tab==3) {
             add(body,text(voice.services(),18,null),-1,44);
             option(body,"Gemini API   •   "+voice.keyStatus(),v -> voice.configure(() -> settings(3)));
@@ -505,6 +610,8 @@ public final class HomeActivity extends Activity {
             add(body,text("ลองพูด “นำทางไปสยาม” หรือ “เปิดเพลง Bodyslam”",20,null),-1,70);
             add(body,text("บริการรู้จำเสียงอาจประมวลผลออนไลน์",18,null),-1,56);
         } else if(tab==4) {
+            option(body,"Wi-Fi  •  เลือกเครือข่าย",v -> connections(true));
+            option(body,"Bluetooth  •  จับคู่อุปกรณ์",v -> connections(false));
             option(body,"ตั้งเป็นแอปหน้าหลัก",v -> {
                 if (Build.VERSION.SDK_INT>=29) {
                     RoleManager roles=getSystemService(RoleManager.class);
