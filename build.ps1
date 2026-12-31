@@ -5,7 +5,6 @@ $env:JAVA_HOME = (Get-Item '.tools/java/jdk-*' | Select-Object -First 1).FullNam
 $java = "$env:JAVA_HOME/bin"
 $tools = "$PSScriptRoot/.tools/bt/android-15"
 $sdk = "$PSScriptRoot/.tools/sdk/android-35/android.jar"
-$osm = "$PSScriptRoot/.tools/osm/classes.jar"
 $out = "$PSScriptRoot/build"
 $src = "$PSScriptRoot/app/src/main"
 if (Test-Path "$src/assets/gemini-test.key") { throw 'Remove the test credential from shared assets before building.' }
@@ -24,15 +23,14 @@ New-Item -ItemType Directory -Force "$work/gen","$work/classes" | Out-Null
 $manifest = (Get-Content "$src/AndroidManifest.xml" -Raw).Replace('<manifest ', '<manifest package="th.tq.car" ')
 Set-Content "$work/AndroidManifest.xml" $manifest -Encoding UTF8
 Run "$tools/aapt2.exe" compile --dir "$src/res" -o "$work/app.zip"
-Run "$tools/aapt2.exe" compile --dir "$PSScriptRoot/.tools/osm/res" -o "$work/map.zip"
 $gradle = Get-Content "$PSScriptRoot/app/build.gradle" -Raw
 $versionCode = [regex]::Match($gradle, 'versionCode\s+(\d+)').Groups[1].Value
 $versionName = [regex]::Match($gradle, "versionName\s+'([^']+)'").Groups[1].Value
-Run "$tools/aapt2.exe" link -o "$work/base.apk" -I $sdk -A "$src/assets" --manifest "$work/AndroidManifest.xml" --min-sdk-version 26 --target-sdk-version 33 --version-code $versionCode --version-name $versionName --java "$work/gen" --extra-packages org.osmdroid.library "$work/map.zip" "$work/app.zip"
+Run "$tools/aapt2.exe" link -o "$work/base.apk" -I $sdk --manifest "$work/AndroidManifest.xml" --min-sdk-version 26 --target-sdk-version 33 --version-code $versionCode --version-name $versionName --java "$work/gen" "$work/app.zip"
 $sources = (Get-ChildItem "$src/java","$work/gen" -Recurse -Filter *.java).FullName
-Run "$java/javac.exe" -encoding UTF-8 -source 8 -target 8 -bootclasspath "$sdk;$tools/core-lambda-stubs.jar" -classpath $osm -d "$work/classes" @sources
+Run "$java/javac.exe" -encoding UTF-8 -source 8 -target 8 -bootclasspath "$sdk;$tools/core-lambda-stubs.jar" -d "$work/classes" @sources
 Run "$java/jar.exe" cf "$work/code.jar" -C "$work/classes" .
-Run "$java/java.exe" -cp "$tools/lib/d8.jar" com.android.tools.r8.D8 --min-api 26 --lib $sdk --output $work "$work/code.jar" $osm
+Run "$java/java.exe" -cp "$tools/lib/d8.jar" com.android.tools.r8.D8 --min-api 26 --lib $sdk --output $work "$work/code.jar"
 Run "$java/jar.exe" uf "$work/base.apk" -C $work classes.dex
 Run "$tools/zipalign.exe" 4 "$work/base.apk" "$work/aligned.apk"
 $key = "$PSScriptRoot/.tools/debug.keystore"

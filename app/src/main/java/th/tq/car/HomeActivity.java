@@ -27,7 +27,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.function.Consumer;
 
-public final class HomeActivity extends Activity {
+public class HomeActivity extends Activity {
     private static final String[] DOCK = {"Android Auto","Home","Apps","กล้อง 360°"};
     private static final int[] ICONS = {R.drawable.auto,R.drawable.home,R.drawable.grid,R.drawable.camera};
     private static final String[] PANELS = {"Spotify","YouTube Music","Google Maps","YouTube"};
@@ -35,9 +35,11 @@ public final class HomeActivity extends Activity {
     private final Handler handler = new Handler();
     private final Runnable tick = new Runnable() {
         @Override public void run() {
-            if (media.view.isShown()) media.progress();
-            map.tick();
-            levels();
+            if (media.view.isShown()) media.poll();
+            if(map!=null) {
+                map.tick();
+                levels();
+            }
             handler.postDelayed(this, 1000);
         }
     };
@@ -67,11 +69,17 @@ public final class HomeActivity extends Activity {
             prefs.edit().putString("panel0",prefs.getString("panel0",legacy?"เพลง":"Maps"))
                     .putString("panel1",prefs.getString("panel1",legacy?"Maps":"เพลง")).apply();
         }
+        audio = getSystemService(AudioManager.class);
+        android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+        if(this instanceof MusicActivity) {
+            scale = Math.min(dm.widthPixels / 480f, dm.heightPixels / 560f);
+            media = new MediaPanel(this);
+            setContentView(media.view);
+            return;
+        }
         widgets = new PanelWidgets(this,state);
         updates = new Updates(this);
         migrateDock();
-        audio = getSystemService(AudioManager.class);
-        android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
         scale = Math.min(dm.widthPixels / 1280f, dm.heightPixels / 800f);
         getWindow().setStatusBarColor(0xff10141b);
         getWindow().setNavigationBarColor(0xff10141b);
@@ -120,55 +128,56 @@ public final class HomeActivity extends Activity {
         super.onWindowFocusChanged(focus);
         if (focus) {
             immersive();
-            if (resumed) levels();
+            if (resumed && map!=null) levels();
         }
     }
     @Override protected void onStart() {
         super.onStart();
+        media.start();
+        handler.post(tick);
+        if(widgets==null) return;
         widgets.start();
         if(page.equals("home")) drawPanels();
     }
     @Override protected void onStop() {
-        widgets.stop();
+        handler.removeCallbacks(tick);
+        media.stop();
+        if(widgets!=null) widgets.stop();
         super.onStop();
     }
     @Override protected void onSaveInstanceState(Bundle state) {
-        widgets.save(state);
+        if(widgets!=null) widgets.save(state);
         super.onSaveInstanceState(state);
     }
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
-        voice.speech.resume();
-        media.start();
-        map.visible(map.view.getParent() != null);
-        handler.post(tick);
+        if(voice!=null) voice.speech.resume();
     }
     @Override protected void onPause() {
         resumed = false;
-        voice.speech.pause();
-        handler.removeCallbacks(tick);
-        map.visible(false);
-        media.stop();
+        if(voice!=null) voice.speech.pause();
         super.onPause();
     }
     @Override protected void onDestroy() {
-        updates.close();
-        map.destroy();
+        if(updates!=null) updates.close();
+
         super.onDestroy();
     }
-    @Override protected void onNewIntent(Intent intent) { super.onNewIntent(intent); home(); }
+    @Override protected void onNewIntent(Intent intent) { super.onNewIntent(intent); if(widgets!=null) home(); }
     @Override public void onBackPressed() {
-        if (!page.equals("home") || !full.isEmpty()) home();
+        if (widgets==null) finishAndRemoveTask();
+        else if (!page.equals("home") || !full.isEmpty()) home();
         else if (!isTaskRoot() || !getIntent().hasCategory(Intent.CATEGORY_HOME)) moveTaskToBack(true);
     }
     @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(request,permissions,results);
-        if (request == 8) map.locationPermission();
-        voice.speech.result(request);
+
+        if(voice!=null) voice.speech.result(request);
     }
     @Override protected void onActivityResult(int request,int result,Intent data) {
         super.onActivityResult(request,result,data);
+        if(widgets==null) return;
         widgets.result(request,result);
         if (request == Updates.PERMISSION) updates.permissionResult();
         if (request == Voice.IMPORT && result == RESULT_OK && data != null && data.getData()!=null)
@@ -233,7 +242,7 @@ public final class HomeActivity extends Activity {
         if (!launch(new Intent(Intent.ACTION_VIEW,Uri.parse(url)))) message("ไม่พบแอปที่รองรับ");
     }
     private void clear(String name) {
-        page = name;map.visible(false);content.removeAllViews();widgets.clear();
+        page = name;content.removeAllViews();widgets.clear();
         volumeSlider=lightSlider=null;
         wakeLabel=null;
         volumeTitle=lightTitle=lightAccess=null;
@@ -248,9 +257,9 @@ public final class HomeActivity extends Activity {
         widgets.builtIn("Maps");
         if(side(0).equals("Maps") || side(1).equals("Maps")) home();
         else fullPanel("Maps");
-        if(!query.trim().isEmpty()) map.search(query.trim(),true);
+        map.start(query.trim());
     }
-    void endDirections() { map.stop();message("จบการนำทาง"); }
+    void endDirections() { message("กดหยุดนำทางใน Google Maps");open("Maps"); }
     String musicName() {
         if (prefs.contains("musicProvider")) return prefs.getString("musicProvider","Spotify");
         return getPackageManager().getLaunchIntentForPackage(packageFor("Spotify"))==null &&
@@ -279,7 +288,7 @@ public final class HomeActivity extends Activity {
             add(content,new View(this),16,-1);
             flex(content,panel(side(1)),half?1:mapFirst?2:3);
         }
-        map.visible(resumed && map.view.getParent() != null);
+        map.tick();
     }
     private View panel(String name) {
         if(name.equals("Maps") || name.equals("เพลง")) {
@@ -579,10 +588,6 @@ public final class HomeActivity extends Activity {
                 prefs.edit().putString("panel0",side(1)).putString("panel1",side(0)).apply();settings(0);
             });
             option(body,"กลับ Home เพื่อดูผล",v -> home());
-            option(body,"โหมดนำทาง • แผนที่ซ้าย / ปกเพลงขวา",v->{
-                prefs.edit().putString("panel0","Maps").putString("panel1","เพลง").putBoolean("half",false).apply();
-                widgets.builtIn("Maps");widgets.builtIn("เพลง");home();
-            });
             add(body,text("เลือกแอปเพื่อใช้แผงควบคุมหรือวิดเจ็ตที่แอปรองรับ",18,null),-1,48);
         } else if (tab==1) {
             for (int i=0;i<DOCK.length;i++) {
@@ -640,15 +645,12 @@ public final class HomeActivity extends Activity {
             boolean mapsBanner=prefs.getBoolean("mapsBanner",false);
             option(body,"คำแนะนำจากการแจ้งเตือน Google Maps   •   "+(mapsBanner?"เปิด":"ปิด"),v->{
                 prefs.edit().putBoolean("mapsBanner",!mapsBanner).apply();
-                SessionAccess.clearNavigation();
+                SessionAccess.refresh();
                 settings(4);
                 if(!mapsBanner) new AlertDialog.Builder(this).setTitle("แสดงคำเลี้ยวจาก Google Maps")
-                    .setMessage("ใช้สิทธิ์อ่านการแจ้งเตือนของระบบ แสดงเฉพาะข้อมูลนำทาง Google Maps ในหน่วยความจำ ไม่บันทึกหรือส่งต่อ เริ่มนำทางใน Google Maps แล้วกลับหน้า Home")
+                    .setMessage("ใช้สิทธิ์อ่านการแจ้งเตือนของระบบ แสดงข้อมูลเพลงและคำเลี้ยว Google Maps ในหน่วยความจำ ไม่บันทึกหรือส่งต่อ เริ่มนำทางใน Google Maps แล้วกลับหน้า Home")
                     .setPositiveButton("จัดการสิทธิ์",(d,i)->system(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
                     .setNegativeButton("ปิดหน้าต่าง",null).show();
-            });
-            option(body,"ล้างการอนุญาตส่งพิกัดให้ OSRM",v->{
-                map.stop();prefs.edit().remove("routeConsent").apply();message("จะถามใหม่ก่อนขอเส้นทาง");
             });
             option(body,"Wi-Fi  •  เลือกเครือข่าย",v -> connections(true));
             option(body,"Bluetooth  •  จับคู่อุปกรณ์",v -> connections(false));
@@ -666,7 +668,6 @@ public final class HomeActivity extends Activity {
             option(body,"อนุญาตข้อมูลเพลง (สิทธิ์อ่านการแจ้งเตือน)",v -> system(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
             option(body,"ตำแหน่ง GPS",v -> system(Settings.ACTION_LOCATION_SOURCE_SETTINGS));
             option(body,"การตั้งค่า Android",v -> system(Settings.ACTION_SETTINGS));
-            option(body,"osmdroid 6.1.20 • Apache License 2.0",v -> url("https://www.apache.org/licenses/LICENSE-2.0"));
         } else {
             add(body,text("Minimal CarPlay   •   v"+updates.version,24,null),-1,74);
             option(body,"ตรวจสอบเวอร์ชันใหม่",v -> updates.check());

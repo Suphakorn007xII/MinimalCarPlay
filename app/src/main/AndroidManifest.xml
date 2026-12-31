@@ -6,9 +6,6 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"/>
     <uses-permission android:name="android.permission.WRITE_SETTINGS"/>
-    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
-    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
-    <uses-feature android:name="android.hardware.location.gps" android:required="false"/>
     <uses-feature android:name="android.software.app_widgets" android:required="false"/>
     <queries>
         <intent>
@@ -45,6 +42,9 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <activity android:name="th.tq.car.MusicActivity" android:exported="false"
+            android:label="Minimal CarPlay - Music" android:resizeableActivity="true"
+            android:taskAffinity="th.tq.car.music"/>
         <receiver android:name="th.tq.car.UpdateResult" android:exported="false"/>
         <service android:name="th.tq.car.SessionAccess" android:exported="true"
             android:label="Minimal CarPlay - Media"

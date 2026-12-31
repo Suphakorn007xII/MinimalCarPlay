@@ -1,4 +1,4 @@
-# Minimal CarPlay 0.5.0
+# Minimal CarPlay 0.6.0
 
 Android Home launcher for landscape head units (Android 8+, target Android 13).
 The native Java app in `app/` runs without the HTML prototype, Node, or a PC.
@@ -6,7 +6,7 @@ The native Java app in `app/` runs without the HTML prototype, Node, or a PC.
 ## ทดลองติดตั้งบน TQ9
 
 1. จอดรถก่อนทดสอบ จดชื่อ Launcher เดิมไว้ และอย่าปิดหรือลบแอประบบเดิม
-2. ดาวน์โหลด `MinimalCarPlay-v0.5.0.apk` จาก [GitHub Releases](https://github.com/Suphakorn007xII/MinimalCarPlay/releases) หรือใช้ไฟล์จาก `build/` ติดตั้งทับรุ่นเดิมได้หากใช้ลายเซ็นเดียวกัน ไม่ต้องถอนแอปเดิม
+2. ดาวน์โหลด `MinimalCarPlay-v0.6.0.apk` จาก [GitHub Releases](https://github.com/Suphakorn007xII/MinimalCarPlay/releases) หรือใช้ไฟล์จาก `build/` ติดตั้งทับรุ่นเดิมได้หากใช้ลายเซ็นเดียวกัน ไม่ต้องถอนแอปเดิม
 3. เปิด **Minimal CarPlay** จากรายการแอปก่อน ยังไม่ต้องตั้งเป็น Home ทดสอบทั้งเสียงสื่อ ปุ่ม Home ของรถ กล้องถอย และการกลับจากโหมดพัก
 4. กดค้างบนปุ่มด้านล่างเพื่อเลือกแอปจริง เช่น ZLink/TLink หรือกล้อง 360° หากเปลี่ยน Home หรือ Apps ให้กดค้างอีกครั้งแล้วเลือก **คืนค่าเดิม** หรือใช้ **ตั้งค่า → เมนูลัด**
 5. ไปที่ **ตั้งค่า → หน้าจอหลัก → ซ้าย / ขวา** เลือก Spotify, YouTube Music, Google Maps หรือ YouTube แอปเพลงกับแผนที่เลือกได้ทั้งแผงของ Launcher และวิดเจ็ตที่ติดตั้งในเครื่อง กดยืนยันสิทธิ์เพิ่มวิดเจ็ตหาก Android ถาม
@@ -18,14 +18,13 @@ The native Java app in `app/` runs without the HTML prototype, Node, or a PC.
 
 - แตะชื่อแอปเพลงหรือ **Google Maps ▾** เพื่อเปลี่ยนวิดเจ็ต หรือเลือกแผง Launcher เพื่อกลับมาใช้ตัวควบคุมเดิม วิดเจ็ตขึ้นกับเวอร์ชันของแอปและเฟิร์มแวร์ บางปุ่มที่ผู้ผลิตวิดเจ็ตกำหนดอาจเปิดแอปภายนอก การตั้งเป็น Home เริ่มต้นไม่ทำให้ฝังหน้าต่างแอปเต็มได้
 - แตะปกเพลงเพื่อเล่นหรือพัก แตะ **คิวเพลง** เพื่อเลือกเพลงหากแอปแชร์คิวที่เลือกได้ ถ้าไม่มีเซสชัน ให้เลือกเล่นต่อจากแอปล่าสุดของระบบ หรือเปิดแอปเพลงเพื่อเริ่มเล่นครั้งแรก การเล่นเบื้องหลังขึ้นกับแอปและบัญชี
-- **ตั้งค่า → หน้าจอหลัก → โหมดนำทาง** เลือกแผนที่ 60% ซ้าย ปกเพลง 40% ขวา แผงแบบใหม่ใช้รูปจาก MediaSession ไม่ได้เปลี่ยนหน้าตาของวิดเจ็ตจากผู้ผลิต เลือกวิดเจ็ตภายนอกใหม่ได้จากเมนูชื่อแอป
+- แผงเพลงติดตาม MediaSession ที่เล่นอยู่ ใช้ชื่อเพลง ศิลปิน และปกจากการแจ้งเตือนสื่อเมื่อแอปไม่ส่งข้อมูลครบ ไม่เก็บประวัติ
 - แตะ **Wi-Fi** หรือ **Bluetooth** ด้านบน หรือเข้า **ตั้งค่า → ระบบรถ** เพื่อเปิดแผงหรือหน้าตั้งค่าของ Android หากเฟิร์มแวร์ไม่มีเมนูเฉพาะ แอปจะลองเปิดการตั้งค่าหลักแทน
 
-## นำทางและสั่งเสียง v0.5.0
+## นำทางและสั่งเสียง v0.6.0
 
-- **นำทางใน Launcher**: เปิด GPS และอนุญาตตำแหน่งแม่นยำ กด **นำทาง** แล้วค้นหาจุดหมาย หรือกดค้างบนแผนที่เพื่อปักหมุดหากเครื่องไม่มี Geocoder เมื่อขอเส้นทางครั้งแรก ระบบถามก่อนส่งพิกัดต้นทางและปลายทางให้ [OSRM / FOSSGIS](https://routing.openstreetmap.de/about.html) ล้างการอนุญาตได้ใน **ระบบรถ** ใช้บริการสาธารณะสำหรับทดสอบส่วนตัวตาม [ข้อจำกัดของผู้ให้บริการ](https://www.fossgis.de/arbeitsgruppen/osm-server/nutzungsbedingungen/) ไม่เหมาะสำหรับการใช้งานปริมาณมาก
-- แสดงเส้นทาง คำเลี้ยว และระยะที่เหลือเมื่อเปิดแผงแผนที่ เวลาเป็นค่าประมาณตามระยะที่เหลือ ไม่รวมการจราจรสด หากออกนอกเส้นทางให้แตะแถบเขียวแล้วเลือกคำนวณใหม่ เสียงอ่านต้องมี TTS ภาษาไทย ปิดเสียงได้จากแถบเขียว รุ่นทดสอบนี้ไม่ใช่อุปกรณ์นำทางหลัก โปรดปฏิบัติตามป้ายและจอดรถก่อนปรับตั้งค่า
-- **Google Maps จริง**: เปิด **ระบบรถ → คำแนะนำจากการแจ้งเตือน Google Maps** และอนุญาตสิทธิ์ เริ่มนำทางใน Google Maps แล้วกลับหน้าหลัก แถบเขียวแสดงเฉพาะข้อความนำทางที่ Maps ส่งมาในหมวด Navigation ขณะไม่มีเส้นทาง OSRM ไม่ใช่เส้นทาง Google ทับแผนที่ และบางรุ่นไม่ส่งข้อมูลนี้
+- แตะ **Google Maps + เพลง** หรือสั่งนำทางเพื่อเปิด Google Maps จริงข้างแผงเพลงผ่าน Android split screen เครื่องที่ไม่รองรับอาจเปิด Maps เต็มจอ ลองแบ่งจอจากแอปล่าสุด เลือก Minimal CarPlay - Music และ Google Maps ขณะจอดรถ
+- หน้า Home แสดงคำแนะนำจากการแจ้งเตือน Google Maps เมื่อเปิด **ตั้งค่า → ระบบรถ → คำแนะนำจากการแจ้งเตือน Google Maps** และให้สิทธิ์ ไม่ใช่แผนที่ฝังใน Launcher ถ้า Google Maps รองรับภาพซ้อนภาพ สามารถกลับ Home ขณะนำทางได้ หยุดนำทางใน Maps โดยตรง
 - **ตั้งค่า → ผู้ช่วยเสียง → เรียก “เฮ้ เจมินี”** ปิดไว้โดยค่าเริ่มต้น อนุญาตไมค์แล้วพูด “เฮ้ เจมินี นำทางไปสยาม” หรือ “เฮ้ เจมินี เปลี่ยนเพลง” ระบบใช้ SpeechRecognizer ฟังเป็นช่วง ๆ เฉพาะเมื่อแอปอยู่ด้านหน้า ไม่ใช่ระบบตรวจคำปลุกระดับฮาร์ดแวร์ อาจมีช่วงที่รับเสียงไม่ได้ เสียงเตือน หรือเพลงเบาลง ขึ้นกับผู้ให้บริการรับเสียง
 - หากเครื่องรองรับ จะลองใช้การถอดเสียงในเครื่องก่อน บริการ Android อาจส่งเสียงสนทนาไปประมวลผลออนไลน์ระหว่างฟังคำปลุก คำสั่งพื้นฐานทำงานในแอป ส่วนการค้นหาเพลง จุดหมาย และคำสั่งที่ไม่รู้จักจะส่งเป็นข้อความให้ Gemini เมื่อตั้งคีย์ไว้ อาจมีค่าใช้จ่าย ถ้าไม่พบบริการรับเสียงให้ใช้ปุ่มพิมพ์
 
@@ -46,16 +45,14 @@ The native Java app in `app/` runs without the HTML prototype, Node, or a PC.
 
 ## ขอบเขต
 
-- จอแบ่ง 40:60 และ 50:50 เป็นพื้นที่แสดงแผนที่ OpenStreetMap และตัวควบคุมเพลงของ Launcher ไม่ใช่การฝังหน้าต่างแอปอื่น Maps, Spotify, YouTube และแอปของรถเปิดแยก เมื่อเปิดแอปอื่นแถบด้านล่างจะไม่ติดตามไปด้วย
 - ปุ่มเสียงใช้ Android `STREAM_MUSIC` และแสงใช้ค่าจอภาพ Android ไม่ได้สั่ง MCU/DSP หรือไฟจอของโรงงานโดยตรง ระบบที่ผู้ผลิตล็อก Home หรือควบคุมการตื่นจาก sleep อาจไม่กลับเข้า Launcher โดยอัตโนมัติ
-- แผนที่ใช้ไทล์ออนไลน์จาก OpenStreetMap ตามพื้นที่ที่เปิดดู มีแคชภายในแอป ไม่ใช่แผนที่ออฟไลน์ [แจ้งแก้ไขแผนที่](https://www.openstreetmap.org/fixthemap)
 - ไมค์ใช้บริการรู้จำเสียงภาษาไทยของ Android ซึ่งอาจส่งเสียงไปประมวลผลออนไลน์ ถ้าไม่มีบริการให้แตะแป้นพิมพ์ ลอง “เปิดแผนที่”, “นำทางไปสยาม”, “เปิดเพลง Bodyslam”, “พักเพลง”, “เพิ่มเสียง 2 ระดับ”, “ลดแสงเหลือ 30%” การเล่นผลการค้นหาขึ้นอยู่กับแอปเพลงที่เลือกและบัญชี
 - รุ่นปกติไม่มีคีย์ Gemini ใน APK แอปเก็บคีย์ที่นำเข้าด้วย Android Keystore
 - **ตั้งค่า → ผู้ช่วยเสียง → ทดสอบการเชื่อมต่อ** ส่งข้อความทดสอบหนึ่งครั้งไปยัง Gemini โดยไม่เปิดแผนที่จริง สถานะ “ตั้งคีย์แล้ว” หมายถึงมีคีย์ ไม่ได้แปลว่าผ่านการทดสอบ
 
 ## รุ่นทดสอบส่วนตัวเท่านั้น
 
-`.\build.ps1 -PrivateTest` สร้างรุ่นปกติและ `build/private/MinimalCarPlay-v0.5.0-PRIVATE.apk` โดยรุ่น PRIVATE มีเฉพาะค่า `GEMINI_API_KEY` จาก `.env` **ผู้ที่ได้รับ APK ส่วนตัวสามารถอ่านคีย์ได้ ห้ามเผยแพร่ไฟล์นี้** ใช้เฉพาะอุปกรณ์ที่ไว้ใจและคีย์สำหรับทดสอบเท่านั้น
+`.\build.ps1 -PrivateTest` สร้างรุ่นปกติและ `build/private/MinimalCarPlay-v0.6.0-PRIVATE.apk` โดยรุ่น PRIVATE มีเฉพาะค่า `GEMINI_API_KEY` จาก `.env` **ผู้ที่ได้รับ APK ส่วนตัวสามารถอ่านคีย์ได้ ห้ามเผยแพร่ไฟล์นี้** ใช้เฉพาะอุปกรณ์ที่ไว้ใจและคีย์สำหรับทดสอบเท่านั้น
 
 เมื่อเปิดครั้งแรก แอปจะนำเข้าคีย์หากไม่มีคีย์เดิมและไม่ได้ปิด Gemini ไว้ หากต้องการเปลี่ยนคีย์เดิม ให้เลือก **ผู้ช่วยเสียง → Gemini API → ใช้คีย์จาก APK ทดสอบ** ปิด Gemini แล้วจะไม่เปิดกลับเอง การปิดจะลบคีย์ที่บันทึกไว้ในแอป แต่ไม่เปลี่ยนข้อมูลในไฟล์ APK
 
@@ -64,11 +61,7 @@ The native Java app in `app/` runs without the HTML prototype, Node, or a PC.
 Open the project in Android Studio with SDK 35, JDK 17 and Gradle 8.9, or run
 `gradle :app:assembleDebug`. Gradle output: `app/build/outputs/apk/debug/app-debug.apk`.
 The Windows `build.ps1` alternative is for the tool layout already installed in this workspace:
-`.tools/java/jdk-*`, `.tools/sdk/android-35`, `.tools/bt/android-15` (Build Tools 35),
-and `.tools/osm` (unpacked `org.osmdroid:osmdroid-android:6.1.20` AAR).
-It writes `build/MinimalCarPlay-v0.5.0.apk`. Keep `.tools/debug.keystore` private for
+`.tools/java/jdk-*`, `.tools/sdk/android-35`, `.tools/bt/android-15` (Build Tools 35).
+It writes `build/MinimalCarPlay-v0.6.0.apk`. Keep `.tools/debug.keystore` private for
 subsequent test updates. Android Studio may use a different debug certificate.
 This test APK is not intended for production distribution.
-
-Map rendering: osmdroid 6.1.20 (Apache 2.0; license bundled in assets).
-Map data: [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright).

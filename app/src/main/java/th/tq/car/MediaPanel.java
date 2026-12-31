@@ -1,6 +1,7 @@
 package th.tq.car;
 
 import android.app.AlertDialog;
+import android.app.Notification;
 import android.content.ComponentName;
 import android.graphics.Bitmap;
 import android.graphics.Typeface;
@@ -13,6 +14,8 @@ import android.media.session.MediaSessionManager;
 import android.media.session.PlaybackState;
 import android.os.SystemClock;
 import android.provider.Settings;
+import android.service.notification.StatusBarNotification;
+import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
@@ -33,12 +36,14 @@ final class MediaPanel {
     private final SeekBar seek;
     private final MediaSessionManager manager;
     private MediaController current;
-    private boolean dragging,access;
-    private final MediaSessionManager.OnActiveSessionsChangedListener listener = this::select;
+    private boolean dragging,access,started;
+    private String shown;
+    private StatusBarNotification lastNote;
+    private Bitmap lastCover;
     private final MediaController.Callback callback = new MediaController.Callback() {
         @Override public void onMetadataChanged(MediaMetadata metadata) { update(); }
-        @Override public void onPlaybackStateChanged(PlaybackState state) { progress(); }
-        @Override public void onSessionDestroyed() { select(null); }
+        @Override public void onPlaybackStateChanged(PlaybackState state) { update(); }
+        @Override public void onSessionDestroyed() { poll(); }
     };
 
     MediaPanel(HomeActivity host) {
@@ -59,24 +64,30 @@ final class MediaPanel {
         body.setPadding(a.p(22),a.p(8),a.p(22),a.p(18));
         view.addView(body,-1,-1);
         LinearLayout top = a.row();
-        providerIcon=a.image(R.drawable.spotify,"เลือกวิดเจ็ตเพลง",v -> a.widgets.choose("เพลง"));
-        provider=a.text("",20,v -> a.widgets.choose("เพลง"));
+        providerIcon=a.image(R.drawable.spotify,"เลือกเพลง",v -> chooseMusic());
+        provider=a.text("",20,v -> chooseMusic());
         provider.setOnLongClickListener(v -> {
             String[] apps={"Spotify","YouTube Music"};
             a.choose("แอปเพลง",apps,i -> {
                 a.prefs.edit().putString("musicProvider",apps[i]).apply();
                 refreshSource();
-                a.home();
+                if(a.widgets!=null) a.home();
             });
             return true;
         });
         a.add(top,providerIcon,56,56);
         a.flex(top,provider,1);
         a.add(top,a.text("คิวเพลง",18,v -> queue()),88,56);
-        a.add(top, a.image(R.drawable.expand, "ขยายเพลง", v -> a.expand("เพลง")), 56, 56);
+        a.add(top, a.image(R.drawable.expand, a.widgets==null?"กลับ Home":"ขยายเพลง", v -> {
+            if(a.widgets==null) a.finishAndRemoveTask();
+            else a.expand("เพลง");
+        }), 56, 56);
         a.add(body, top, -1, 62);
         a.flex(body,new View(a),1);
-        title = a.text("", 29, v -> queue());
+        title = a.text("", 29, v -> {
+            if(!access) a.system(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS);
+            else queue();
+        });
         title.setTypeface(Typeface.DEFAULT_BOLD);
         title.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
         title.setShadowLayer(6,0,2,0xbb000000);
@@ -120,54 +131,91 @@ final class MediaPanel {
         refreshSource();
     }
 
-    void refreshSource() {
-        String name=a.musicName();
+    private void chooseMusic() {
+        if(a.widgets==null) a.open(shown);
+        else a.widgets.choose("เพลง");
+    }
+
+    private void showProvider(String name) {
+        if(name.equals(shown)) return;
+        shown=name;
         provider.setText(name+"  ▾");
         try { providerIcon.setImageDrawable(a.getPackageManager().getApplicationIcon(a.packageFor(name))); }
         catch(android.content.pm.PackageManager.NameNotFoundException missing) {
             providerIcon.setImageResource(name.equals("Spotify")?R.drawable.spotify:R.drawable.yt);
         }
-        if(access) {
-            try { select(manager.getActiveSessions(new ComponentName(a,SessionAccess.class)));return; }
-            catch(SecurityException denied) { access=false; }
-        }
-        select(null);
     }
 
-    void start() {
-        ComponentName name = new ComponentName(a, SessionAccess.class);
-        try {
-            manager.addOnActiveSessionsChangedListener(listener, name);
-            access=true;
-            select(manager.getActiveSessions(name));
-        } catch (SecurityException denied) { access=false;select(null); }
+    void refreshSource() {
+        if(started) poll();
+        else showProvider(a.musicName());
     }
+
+    void start() { started=true;poll(); }
 
     void stop() {
-        manager.removeOnActiveSessionsChangedListener(listener);
+        started=false;
         if (current != null) current.unregisterCallback(callback);
         current = null;
     }
 
-    private void select(List<MediaController> sessions) {
-        if (current != null) current.unregisterCallback(callback);
-        current = null;
-        String source=a.packageFor(a.musicName());
-        if (sessions != null) for (MediaController candidate : sessions) {
-            if (source.equals(candidate.getPackageName())) { current=candidate;break; }
+    // Playback can move between two existing sessions without a session-list callback.
+    void poll() {
+        if(!started) return;
+        String preferred=a.musicName();
+        String name=preferred;
+        MediaController best=null;
+        int score=0;
+        try {
+            List<MediaController> sessions=manager.getActiveSessions(new ComponentName(a,SessionAccess.class));
+            access=true;
+            for(MediaController candidate:sessions) {
+                String pkg=candidate.getPackageName();
+                String app=pkg.equals(a.packageFor("YouTube Music"))?"YouTube Music":
+                        pkg.equals(a.packageFor("Spotify"))?"Spotify":pkg.equals(a.packageFor("YouTube"))?"YouTube":null;
+                if(app==null) continue;
+                PlaybackState state=candidate.getPlaybackState();
+                boolean playing=state!=null && state.getState()==PlaybackState.STATE_PLAYING;
+                boolean same=current!=null && current.getSessionToken().equals(candidate.getSessionToken());
+                int rank=PlaybackPriority.rank(playing,app.equals(preferred),same);
+                if(rank>score) { best=candidate;score=rank;name=app; }
+            }
+        } catch(SecurityException denied) { access=false; }
+        if(best==null && !SessionAccess.connected()) access=false;
+        if(current==null || best==null || !current.getSessionToken().equals(best.getSessionToken())) {
+            if(current!=null) current.unregisterCallback(callback);
+            current=best;
+            if(current!=null) current.registerCallback(callback);
         }
-        if (current != null) current.registerCallback(callback);
+        showProvider(name);
         update();
     }
 
     private void update() {
+        if(!started) return;
         MediaMetadata data = current == null ? null : current.getMetadata();
-        title.setText(data == null ? "เลือกเพลง / เล่นต่อ" : data.getDescription().getTitle());
-        artist.setText(!access ? "แตะเพื่ออนุญาตการแสดงข้อมูลเพลง" :
-                data == null ? "ยังไม่มีเพลง • แตะชื่อแอปเพื่อเลือกวิดเจ็ต" : data.getDescription().getSubtitle());
+        StatusBarNotification note=SessionAccess.song(a.packageFor(shown),current==null?null:current.getSessionToken());
+        Notification n=note==null?null:note.getNotification();
+        CharSequence track=data==null?null:data.getDescription().getTitle();
+        CharSequence by=data==null?null:data.getDescription().getSubtitle();
+        boolean missing=TextUtils.isEmpty(track);
+        boolean matches=n!=null && (missing || TextUtils.equals(track,n.extras.getCharSequence(Notification.EXTRA_TITLE)));
+        if(matches) {
+            if(missing) track=n.extras.getCharSequence(Notification.EXTRA_TITLE);
+            if(TextUtils.isEmpty(by)) by=n.extras.getCharSequence(Notification.EXTRA_TEXT);
+        }
+        boolean permission=!access && n==null;
+        title.setText(permission?"แตะเพื่ออนุญาตข้อมูลเพลง":TextUtils.isEmpty(track)?"รอชื่อเพลงจากแอป":track);
+        artist.setText(permission?"เปิดสิทธิ์อ่านการแจ้งเตือน • Minimal CarPlay":TextUtils.isEmpty(by)?shown:by);
         Bitmap cover = data == null ? null : data.getDescription().getIconBitmap();
-        if (cover == null || cover.isRecycled()) art.setImageResource(R.drawable.sunset);
-        else art.setImageBitmap(cover);
+        if(cover!=null && cover.isRecycled()) cover=null;
+        if(!matches) note=null;
+        if(lastCover!=cover || lastNote!=note) {
+            lastCover=cover;lastNote=note;
+            if(cover!=null) art.setImageBitmap(cover);
+            else if(note!=null && n.getLargeIcon()!=null) art.setImageIcon(n.getLargeIcon());
+            else art.setImageResource(R.drawable.sunset);
+        }
         long duration = data == null ? 0 : data.getLong(MediaMetadata.METADATA_KEY_DURATION);
         seek.setMax((int)Math.max(0, Math.min(Integer.MAX_VALUE, duration)));
         progress();
@@ -202,20 +250,20 @@ final class MediaPanel {
         if(items!=null && !items.isEmpty() && supports(PlaybackState.ACTION_SKIP_TO_QUEUE_ITEM)) {
             String[] labels=new String[items.size()];
             for(int i=0;i<items.size();i++) labels[i]=String.valueOf(items.get(i).getDescription().getTitle());
-            a.choose("คิวเพลง • "+a.musicName(),labels,i->{
+            a.choose("คิวเพลง • "+shown,labels,i->{
                 if(session==current) session.getTransportControls().skipToQueueItem(items.get(i).getQueueId());
             });
         } else if(supports(PlaybackState.ACTION_PLAY_FROM_SEARCH)) {
             EditText input=new EditText(a);
             input.setHint("ชื่อเพลงหรือศิลปิน");input.setSingleLine();
-            new AlertDialog.Builder(a).setTitle("เล่นจาก "+a.musicName()).setView(input)
+            new AlertDialog.Builder(a).setTitle("เล่นจาก "+shown).setView(input)
                 .setPositiveButton("เล่น",(d,i)->{
                     String query=input.getText().toString().trim();
                     if(session==current && !query.isEmpty()) playSearch(query);
                 }).setNegativeButton("ยกเลิก",null).show();
         } else {
             a.choose("แอปไม่แชร์คิวเพลง",new String[]{"เพลงก่อนหน้า","เล่น / พัก","เพลงถัดไป","เลือกวิดเจ็ต"},i->{
-                if(i==3) a.widgets.choose("เพลง");
+                if(i==3) chooseMusic();
                 else key(new int[]{KeyEvent.KEYCODE_MEDIA_PREVIOUS,KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
                         KeyEvent.KEYCODE_MEDIA_NEXT}[i]);
             });
@@ -233,7 +281,7 @@ final class MediaPanel {
                 "เปิด "+a.musicName()+" ครั้งแรก ↗","อนุญาตข้อมูลเพลง"};
         a.choose(access?"ยังไม่มีเซสชันเพลง • "+a.musicName():"ยังไม่ได้อนุญาตข้อมูลเพลง",choices,i->{
             if(i==0) dispatch(KeyEvent.KEYCODE_MEDIA_PLAY);
-            if(i==1) a.widgets.choose("เพลง");
+            if(i==1) chooseMusic();
             if(i==2) a.open(a.musicName());
             if(i==3) a.system(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS);
         });
@@ -241,7 +289,8 @@ final class MediaPanel {
 
     void key(int code) {
         if(current==null) {
-            if(!access && a.getSystemService(AudioManager.class).isMusicActive()) dispatch(code);
+            if(lastNote!=null || a.getSystemService(AudioManager.class).isMusicActive()
+                    || code==KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) dispatch(code);
             else if(code!=KeyEvent.KEYCODE_MEDIA_PAUSE) inactive();
             return;
         }
