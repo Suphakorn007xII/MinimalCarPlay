@@ -41,7 +41,7 @@ final class CarSpeech {
 
     CarSpeech(HomeActivity home,Voice owner) {
         a=home;voice=owner;
-        label=a.text("",17,null);
+        label=a.centered("",17,null);
         String[] saved=a.prefs.getString("wakeSamples","").split(",");
         if(saved.length==3) {
             samples=new byte[3][];

@@ -19,7 +19,7 @@ final class Dashboard {
     static final int PICK_IMAGE=701;
     private final HomeActivity a;
     final FrameLayout view;
-    private final ImageView backdrop,play;
+    private final ImageView backdrop,play,pause;
     private final TextView title;
     private final LinearLayout apps;
     private int request;
@@ -52,9 +52,13 @@ final class Dashboard {
         title.setPadding(a.p(14),0,a.p(4),0);
         a.flex(player,title,1);
         a.add(player,previous,68,90);
-        play=a.image(R.drawable.play,"เล่นหรือพัก",v->a.media.key(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE));
+        play=a.image(R.drawable.play,"เล่นเพลง",v->a.media.key(KeyEvent.KEYCODE_MEDIA_PLAY));
+        pause=a.image(R.drawable.pause,"พักเพลง",v->a.media.key(KeyEvent.KEYCODE_MEDIA_PAUSE));
         play.setBackground(a.bg(0xff14586a));
+        pause.setBackground(a.bg(0xff14586a));
         a.add(player,play,72,72);
+        a.add(player,new View(a),6,1);
+        a.add(player,pause,72,72);
         a.add(player,a.image(R.drawable.next,"ถัดไป",v->a.media.key(KeyEvent.KEYCODE_MEDIA_NEXT)),68,90);
         a.flex(bottom,player,39);
         a.flex(bottom,new View(a),18);
@@ -65,10 +69,10 @@ final class Dashboard {
         if(uri!=null) load(Uri.parse(uri));
     }
 
-    void song(CharSequence track,boolean playing) {
+    void song(CharSequence track,PlaybackPriority.Controls controls) {
         title.setText(track);
-        play.setContentDescription(playing?"พักเพลง":"เล่นเพลง");
-        play.setImageResource(playing?R.drawable.pause:R.drawable.play);
+        play.setVisibility(controls==PlaybackPriority.Controls.PAUSE?View.GONE:View.VISIBLE);
+        pause.setVisibility(controls==PlaybackPriority.Controls.PLAY?View.GONE:View.VISIBLE);
     }
 
     void shortcuts() {
@@ -81,10 +85,10 @@ final class Dashboard {
                 ImageView icon=new ImageView(a);
                 String label=a.shortcutLabel(slot,icon);
                 a.add(item,icon,60,60);
-                a.add(item,a.text(label,16,null),-1,32);
+                a.add(item,a.centered(label,16,null),-1,32);
             } else {
-                a.add(item,a.text("+",36,null),-1,58);
-                a.add(item,a.text("เลือกแอป",16,null),-1,32);
+                a.add(item,a.centered("+",36,null),-1,58);
+                a.add(item,a.centered("เลือกแอป",16,null),-1,32);
             }
             item.setOnClickListener(v->{
                 if(component==null || !a.launch(Intent.makeMainActivity(component))) a.mapShortcut(slot,false);

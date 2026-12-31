@@ -30,7 +30,7 @@ import java.util.Locale;
 final class MediaPanel {
     final HomeActivity a;
     final FrameLayout view;
-    private final ImageView art, play, providerIcon;
+    private final ImageView art, play, pause, providerIcon;
     private final TextView title, artist, times, provider;
     private final SeekBar seek;
     private final MediaSessionManager manager;
@@ -55,7 +55,7 @@ final class MediaPanel {
         view = new FrameLayout(a);
         view.setBackground(a.bg(0xff1c1d25));
         view.setClipToOutline(true);
-        art = a.image(R.drawable.sunset, "เล่นหรือพัก", v -> key(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE));
+        art = a.image(R.drawable.sunset, "เล่นเพลง", null);
         art.setPadding(0,0,0,0);
         art.setScaleType(ImageView.ScaleType.CENTER_CROP);
         view.addView(art,-1,-1);
@@ -120,12 +120,23 @@ final class MediaPanel {
         ImageView back = a.image(R.drawable.next, "เพลงก่อนหน้า", v -> key(KeyEvent.KEYCODE_MEDIA_PREVIOUS));
         back.setRotation(180);
         a.flex(controls, back, 1);
-        play = a.image(R.drawable.play, "เล่นหรือพัก", v -> key(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE));
+        play = a.image(R.drawable.play, "เล่นเพลง", v -> key(KeyEvent.KEYCODE_MEDIA_PLAY));
+        pause = a.image(R.drawable.pause, "พักเพลง", v -> key(KeyEvent.KEYCODE_MEDIA_PAUSE));
         GradientDrawable circle=new GradientDrawable();
         circle.setShape(GradientDrawable.OVAL);circle.setColor(0xfff3f7ff);
         play.setBackground(circle);play.setColorFilter(0xff14234c);
         play.setPadding(a.p(18),a.p(18),a.p(18),a.p(18));
         a.add(controls, play, 80, 80);
+        GradientDrawable pauseCircle=new GradientDrawable();
+        pauseCircle.setShape(GradientDrawable.OVAL);pauseCircle.setColor(0xfff3f7ff);
+        pause.setBackground(pauseCircle);
+        pause.setColorFilter(0xff14234c);
+        pause.setPadding(a.p(18),a.p(18),a.p(18),a.p(18));
+        a.add(controls,pause,80,80);
+        art.setOnClickListener(v->{
+            if(play.getVisibility()==View.VISIBLE) play.performClick();
+            else pause.performClick();
+        });
         a.flex(controls, a.image(R.drawable.next, "เพลงถัดไป", v -> key(KeyEvent.KEYCODE_MEDIA_NEXT)), 1);
         a.add(body, controls, -1, 88);
         refreshSource();
@@ -177,7 +188,7 @@ final class MediaPanel {
                 "\nเครื่องเล่นที่เลือก: "+(current==null?"ไม่พบ":current.getPackageName())+
                 "\nแจ้งเตือนเพลงล่าสุด: "+(note==null?"ไม่พบ":note.getPackageName())+
                 "\nชื่อเพลง: "+(TextUtils.isEmpty(trackName)?"ไม่พบ":fromNote?"จากการแจ้งเตือน":"จากเครื่องเล่น")+
-                "\n\nเลือก BT Music เป็นแหล่งเสียงบนจอรถ เปิดเพลงที่โทรศัพท์ แล้วตรวจอีกครั้ง หากระบบรถไม่ส่งข้อมูล จะอ่านชื่อเพลงจากเสียงอย่างเดียวไม่ได้")
+                "\n\nหากไม่พบสถานะ จะมีปุ่มเล่นและพักแยกกัน กดค้างที่ BT Music ใน Apps เพื่อเปิดแอปเดิมของรถ เลือกเสียง Bluetooth เปิดเพลงจากมือถือแล้วตรวจอีกครั้ง")
             .setPositiveButton("ตรวจอีกครั้ง",(d,i)->diagnostics())
             .setNeutralButton("สิทธิ์เพลง",(d,i)->a.notificationAccess()).setNegativeButton("ปิด",null).show();
     }
@@ -300,9 +311,12 @@ final class MediaPanel {
     void progress() {
         PlaybackState state = current == null ? null : current.getPlaybackState();
         boolean active = state != null && state.getState() == PlaybackState.STATE_PLAYING;
-        boolean audible=active || (state==null && a.getSystemService(AudioManager.class).isMusicActive());
-        a.dashboard.song(TextUtils.isEmpty(trackName)?"เพลง / Bluetooth":trackName,audible);
-        play.setImageResource(audible ? R.drawable.pause : R.drawable.play);
+        PlaybackPriority.Controls buttons=PlaybackPriority.controls(active,
+                state!=null && state.getState()==PlaybackState.STATE_PAUSED);
+        a.dashboard.song(TextUtils.isEmpty(trackName)?"เพลง / Bluetooth":trackName,buttons);
+        play.setVisibility(buttons==PlaybackPriority.Controls.PAUSE?View.GONE:View.VISIBLE);
+        pause.setVisibility(buttons==PlaybackPriority.Controls.PLAY?View.GONE:View.VISIBLE);
+        art.setContentDescription(active?"พักเพลง":"เล่นเพลง");
         seek.setEnabled(state != null && seek.getMax() > 0 && (state.getActions() & PlaybackState.ACTION_SEEK_TO) != 0);
         if (dragging) return;
         long pos = state == null ? 0 : state.getPosition();
@@ -336,9 +350,9 @@ final class MediaPanel {
                     if(session==current && !query.isEmpty()) playSearch(query);
                 }).setNegativeButton("ยกเลิก",null).show();
         } else {
-            a.choose("แอปไม่แชร์คิวเพลง",new String[]{"เพลงก่อนหน้า","เล่น / พัก","เพลงถัดไป","เลือกวิดเจ็ต"},i->{
-                if(i==3) chooseMusic();
-                else key(new int[]{KeyEvent.KEYCODE_MEDIA_PREVIOUS,KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+            a.choose("แอปไม่แชร์คิวเพลง",new String[]{"เพลงก่อนหน้า","เล่น","พัก","เพลงถัดไป","เลือกวิดเจ็ต"},i->{
+                if(i==4) chooseMusic();
+                else key(new int[]{KeyEvent.KEYCODE_MEDIA_PREVIOUS,KeyEvent.KEYCODE_MEDIA_PLAY,KeyEvent.KEYCODE_MEDIA_PAUSE,
                         KeyEvent.KEYCODE_MEDIA_NEXT}[i]);
             });
         }
@@ -354,7 +368,7 @@ final class MediaPanel {
         String[] choices={"เล่นต่อจากแอปล่าสุดของระบบ","เลือกวิดเจ็ต "+a.musicName(),
                 "เปิด "+a.musicName()+" ครั้งแรก ↗","อนุญาตข้อมูลเพลง"};
         a.choose(access?"ยังไม่มีเซสชันเพลง • "+a.musicName():"ยังไม่ได้อนุญาตข้อมูลเพลง",choices,i->{
-            if(i==0) dispatch(KeyEvent.KEYCODE_MEDIA_PLAY);
+            if(i==0) key(KeyEvent.KEYCODE_MEDIA_PLAY);
             if(i==1) chooseMusic();
             if(i==2) a.open(a.musicName());
             if(i==3) a.notificationAccess();
@@ -369,11 +383,9 @@ final class MediaPanel {
             return;
         }
         PlaybackState state=current.getPlaybackState();
-        if(state==null) { dispatch(code);return; }
+        if(state==null || state.getState()==PlaybackState.STATE_NONE) { dispatch(code);return; }
         MediaController.TransportControls controls=current.getTransportControls();
-        if(code==KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
-            code=state!=null && state.getState()==PlaybackState.STATE_PLAYING?
-                    KeyEvent.KEYCODE_MEDIA_PAUSE:KeyEvent.KEYCODE_MEDIA_PLAY;
+        if(code==KeyEvent.KEYCODE_MEDIA_PLAY && state.getState()==PlaybackState.STATE_PLAYING) return;
         switch(code) {
             case KeyEvent.KEYCODE_MEDIA_NEXT:controls.skipToNext();break;
             case KeyEvent.KEYCODE_MEDIA_PREVIOUS:controls.skipToPrevious();break;

@@ -4,6 +4,9 @@ import static th.tq.car.PlaybackPriority.rank;
 
 public final class PlaybackCheck {
     public static void main(String[] args) {
+        assert PlaybackPriority.controls(false,false)==PlaybackPriority.Controls.BOTH;
+        assert PlaybackPriority.controls(true,false)==PlaybackPriority.Controls.PAUSE;
+        assert PlaybackPriority.controls(false,true)==PlaybackPriority.Controls.PLAY;
         int paused=rank(false,false,true,true,true);
         int buffering=rank(false,true,false,false,false);
         assert rank(true,false,false,false,false)>buffering && buffering>paused;

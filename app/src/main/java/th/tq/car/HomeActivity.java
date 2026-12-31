@@ -146,9 +146,9 @@ public class HomeActivity extends Activity {
         voice = new Voice(this);
         LinearLayout right = row();
         right.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
-        add(right, text("Wi-Fi",19,v -> connections(true)),104,60);
-        add(right, text("Bluetooth",19,v -> connections(false)),132,60);
-        add(right, text("⚙  ตั้งค่า",22,v -> settings(0)),140,60);
+        add(right, centered("Wi-Fi",19,v -> connections(true)),104,60);
+        add(right, centered("Bluetooth",19,v -> connections(false)),132,60);
+        add(right, centered("⚙  ตั้งค่า",22,v -> settings(0)),140,60);
         flex(bar,right,1);
         flex(root,bar,5);
         content = row();
@@ -300,6 +300,12 @@ public class HomeActivity extends Activity {
         t.setTextSize(TypedValue.COMPLEX_UNIT_PX,p(size));
         t.setSingleLine();t.setEllipsize(TextUtils.TruncateAt.END);t.setText(label);
         if (click != null) t.setOnClickListener(click);
+        return t;
+    }
+    TextView centered(String label,int size,View.OnClickListener click) {
+        TextView t=text(label,size,click);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(0,0,0,0);
         return t;
     }
     TextView button(String label, View.OnClickListener click) {
@@ -522,7 +528,7 @@ public class HomeActivity extends Activity {
             String label=shortcutLabel(id,icon);
             icon.setContentDescription(label);
             add(pair,icon,70,70);
-            add(pair,text(label,17,null),-1,28);
+            add(pair,centered(label,17,null),-1,28);
             pair.setOnClickListener(v -> {
                 ComponentName chosen=shortcut(id);
                 if(chosen!=null) {
@@ -539,12 +545,12 @@ public class HomeActivity extends Activity {
     private LinearLayout meter(boolean sound) {
         LinearLayout group = row();group.setBackground(bg(0xff202832));
         LinearLayout center = column();
-        TextView label = text("",18,null);
+        TextView label = centered("",18,null);
         if (sound) volume=label;else light=label;
         add(center,image(sound?R.drawable.sound:R.drawable.sun,sound?"เสียง":"แสง",null),52,52);
         add(center,label,-1,32);
         for (int step : new int[]{-1,1}) {
-            TextView key = text(step<0?"−":"+",36,v -> change(sound,step*(sound?1:10),true));
+            TextView key = centered(step<0?"−":"+",36,v -> change(sound,step*(sound?1:10),true));
             key.setContentDescription((step<0?"ลด":"เพิ่ม")+(sound?"เสียง":"ความสว่าง"));
             flex(group,key,1);
             if (step<0) add(group,center,68,-1);
@@ -724,7 +730,7 @@ public class HomeActivity extends Activity {
                     cell=column();cell.setBackground(bg(0xff202833));
                     cell.setLayoutParams(new AbsListView.LayoutParams(-1,p(166)));
                     add(cell,new ImageView(HomeActivity.this),78,78);
-                    add(cell,text("",18,null),-1,48);
+                    add(cell,centered("",18,null),-1,48);
                 }
                 ((ImageView)cell.getChildAt(0)).setImageDrawable(getItem(i).loadIcon(getPackageManager()));
                 ((TextView)cell.getChildAt(1)).setText(getItem(i).loadLabel(getPackageManager()));
@@ -762,7 +768,7 @@ public class HomeActivity extends Activity {
         tabs.setBackground(bg(0xff1a212c));tabs.setPadding(p(14),p(16),p(14),p(16));
         for (int i=0;i<TABS.length;i++) {
             int index=i;
-            TextView t = text(TABS[i],22,v -> settings(index));
+            TextView t = centered(TABS[i],22,v -> settings(index));
             if (i==tab) t.setBackground(bg(0xff245272));
             flex(tabs,t,1);
         }
