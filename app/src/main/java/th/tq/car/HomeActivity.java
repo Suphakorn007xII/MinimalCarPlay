@@ -16,7 +16,6 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.provider.Settings;
-import android.speech.RecognizerIntent;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -37,13 +36,14 @@ public final class HomeActivity extends Activity {
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             if (media.view.isShown()) media.progress();
+            map.tick();
             levels();
             handler.postDelayed(this, 1000);
         }
     };
     private float scale;
     private LinearLayout content, dock;
-    private TextView volume, light;
+    private TextView volume, light, wakeLabel;
     private SeekBar volumeSlider, lightSlider;
     private TextView volumeTitle, lightTitle, lightAccess;
     private boolean lightPrompt;
@@ -61,6 +61,12 @@ public final class HomeActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         prefs = getSharedPreferences("launcher", MODE_PRIVATE);
+        // v4 could save just one side. Materialize both before any panel swaps.
+        if(!prefs.contains("panel0") || !prefs.contains("panel1")) {
+            boolean legacy=prefs.contains("panel0") || prefs.contains("panel1");
+            prefs.edit().putString("panel0",prefs.getString("panel0",legacy?"เพลง":"Maps"))
+                    .putString("panel1",prefs.getString("panel1",legacy?"Maps":"เพลง")).apply();
+        }
         widgets = new PanelWidgets(this,state);
         updates = new Updates(this);
         migrateDock();
@@ -83,9 +89,9 @@ public final class HomeActivity extends Activity {
         LinearLayout assistant = row();
         assistant.setBackground(bg(0xff213548));
         add(assistant, image(R.drawable.voice,"พูดคำสั่ง",v -> voice.listen()),60,56);
-        add(assistant, text("สั่งงานด้วยเสียง",19,v -> voice.listen()),164,56);
+        add(assistant,voice.speech.label,194,56);
         add(assistant, text("⌨",28,v -> voice.type()),62,56);
-        add(bar, assistant,286,56);
+        add(bar, assistant,316,56);
         LinearLayout right = row();
         right.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
         add(right, text("Wi-Fi",19,v -> connections(true)),104,60);
@@ -133,12 +139,14 @@ public final class HomeActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
+        voice.speech.resume();
         media.start();
         map.visible(map.view.getParent() != null);
         handler.post(tick);
     }
     @Override protected void onPause() {
         resumed = false;
+        voice.speech.pause();
         handler.removeCallbacks(tick);
         map.visible(false);
         media.stop();
@@ -156,7 +164,8 @@ public final class HomeActivity extends Activity {
     }
     @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(request,permissions,results);
-        if (request == 8) map.startLocation();
+        if (request == 8) map.locationPermission();
+        voice.speech.result(request);
     }
     @Override protected void onActivityResult(int request,int result,Intent data) {
         super.onActivityResult(request,result,data);
@@ -164,10 +173,6 @@ public final class HomeActivity extends Activity {
         if (request == Updates.PERMISSION) updates.permissionResult();
         if (request == Voice.IMPORT && result == RESULT_OK && data != null && data.getData()!=null)
             voice.importKey(data.getData(), () -> settings(3));
-        if (request == 17 && result == RESULT_OK && data != null) {
-            List<String> lines = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
-            if (lines != null && !lines.isEmpty()) voice.run(lines.get(0));
-        }
     }
 
     int p(int n) { return n <= 0 ? n : Math.round(n * scale); }
@@ -230,12 +235,22 @@ public final class HomeActivity extends Activity {
     private void clear(String name) {
         page = name;map.visible(false);content.removeAllViews();widgets.clear();
         volumeSlider=lightSlider=null;
+        wakeLabel=null;
         volumeTitle=lightTitle=lightAccess=null;
     }
     void home() { full = ""; drawPanels(); }
     void fullPanel(String name) { full = name;drawPanels(); }
     void expand(String name) { fullPanel(full.equals(name) ? "" : name); }
-    private String side(int i) { return prefs.getString("panel"+i,i==0?"เพลง":"Maps"); }
+    private String side(int i) {
+        return prefs.getString("panel"+i,i==0?"Maps":"เพลง");
+    }
+    void directions(String query) {
+        widgets.builtIn("Maps");
+        if(side(0).equals("Maps") || side(1).equals("Maps")) home();
+        else fullPanel("Maps");
+        if(!query.trim().isEmpty()) map.search(query.trim(),true);
+    }
+    void endDirections() { map.stop();message("จบการนำทาง"); }
     String musicName() {
         if (prefs.contains("musicProvider")) return prefs.getString("musicProvider","Spotify");
         return getPackageManager().getLaunchIntentForPackage(packageFor("Spotify"))==null &&
@@ -259,9 +274,10 @@ public final class HomeActivity extends Activity {
         if (!full.isEmpty()) flex(content,panel(full),1);
         else {
             boolean half = prefs.getBoolean("half",false);
-            flex(content,panel(side(0)),half ? 1 : 2);
+            boolean mapFirst=side(0).equals("Maps");
+            flex(content,panel(side(0)),half?1:mapFirst?3:2);
             add(content,new View(this),16,-1);
-            flex(content,panel(side(1)),half ? 1 : 3);
+            flex(content,panel(side(1)),half?1:mapFirst?2:3);
         }
         map.visible(resumed && map.view.getParent() != null);
     }
@@ -529,6 +545,9 @@ public final class HomeActivity extends Activity {
     private void option(LinearLayout body,String name,View.OnClickListener click) {
         add(body,button(name,click),-1,68);add(body,new View(this),-1,12);
     }
+    void updateWakeLabel() {
+        if(wakeLabel!=null) wakeLabel.setText("เรียก “เฮ้ เจมินี” ขณะอยู่หน้า Launcher   •   "+(voice.speech.wake()?"เปิด":"ปิด"));
+    }
     private void settings(int tab) {
         clear("settings");
         LinearLayout tabs = column();
@@ -545,8 +564,9 @@ public final class HomeActivity extends Activity {
         flex(content,scroll,1);
         add(body,text("ตั้งค่า   /   "+TABS[tab],26,null),-1,76);
         if (tab==0) {
-            option(body,"สัดส่วนหน้าจอ     "+(prefs.getBoolean("half",false)?"50:50":"40:60"),
-                    v -> choose("สัดส่วนหน้าจอ",new String[]{"40:60","50:50"},i -> {
+            String wide=side(0).equals("Maps")?"60:40":"40:60";
+            option(body,"สัดส่วนหน้าจอ     "+(prefs.getBoolean("half",false)?"50:50":wide),
+                    v -> choose("สัดส่วนหน้าจอ",new String[]{wide,"50:50"},i -> {
                         prefs.edit().putBoolean("half",i==1).apply();settings(0);
                     }));
             for (int i=0;i<2;i++) {
@@ -559,6 +579,10 @@ public final class HomeActivity extends Activity {
                 prefs.edit().putString("panel0",side(1)).putString("panel1",side(0)).apply();settings(0);
             });
             option(body,"กลับ Home เพื่อดูผล",v -> home());
+            option(body,"โหมดนำทาง • แผนที่ซ้าย / ปกเพลงขวา",v->{
+                prefs.edit().putString("panel0","Maps").putString("panel1","เพลง").putBoolean("half",false).apply();
+                widgets.builtIn("Maps");widgets.builtIn("เพลง");home();
+            });
             add(body,text("เลือกแอปเพื่อใช้แผงควบคุมหรือวิดเจ็ตที่แอปรองรับ",18,null),-1,48);
         } else if (tab==1) {
             for (int i=0;i<DOCK.length;i++) {
@@ -592,6 +616,9 @@ public final class HomeActivity extends Activity {
             levels();
         } else if (tab==3) {
             add(body,text(voice.services(),18,null),-1,44);
+            wakeLabel=button("",v->voice.speech.toggle());
+            updateWakeLabel();add(body,wakeLabel,-1,64);
+            add(body,new View(this),-1,10);
             option(body,"Gemini API   •   "+voice.keyStatus(),v -> voice.configure(() -> settings(3)));
             TextView result=text(voice.status(),19,null);
             result.setSingleLine(false);
@@ -610,6 +637,19 @@ public final class HomeActivity extends Activity {
             add(body,text("ลองพูด “นำทางไปสยาม” หรือ “เปิดเพลง Bodyslam”",20,null),-1,70);
             add(body,text("บริการรู้จำเสียงอาจประมวลผลออนไลน์",18,null),-1,56);
         } else if(tab==4) {
+            boolean mapsBanner=prefs.getBoolean("mapsBanner",false);
+            option(body,"คำแนะนำจากการแจ้งเตือน Google Maps   •   "+(mapsBanner?"เปิด":"ปิด"),v->{
+                prefs.edit().putBoolean("mapsBanner",!mapsBanner).apply();
+                SessionAccess.clearNavigation();
+                settings(4);
+                if(!mapsBanner) new AlertDialog.Builder(this).setTitle("แสดงคำเลี้ยวจาก Google Maps")
+                    .setMessage("ใช้สิทธิ์อ่านการแจ้งเตือนของระบบ แสดงเฉพาะข้อมูลนำทาง Google Maps ในหน่วยความจำ ไม่บันทึกหรือส่งต่อ เริ่มนำทางใน Google Maps แล้วกลับหน้า Home")
+                    .setPositiveButton("จัดการสิทธิ์",(d,i)->system(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                    .setNegativeButton("ปิดหน้าต่าง",null).show();
+            });
+            option(body,"ล้างการอนุญาตส่งพิกัดให้ OSRM",v->{
+                map.stop();prefs.edit().remove("routeConsent").apply();message("จะถามใหม่ก่อนขอเส้นทาง");
+            });
             option(body,"Wi-Fi  •  เลือกเครือข่าย",v -> connections(true));
             option(body,"Bluetooth  •  จับคู่อุปกรณ์",v -> connections(false));
             option(body,"ตั้งเป็นแอปหน้าหลัก",v -> {

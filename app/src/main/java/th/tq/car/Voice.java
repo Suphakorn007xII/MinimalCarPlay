@@ -5,7 +5,6 @@ import android.content.Intent;
 import android.net.ConnectivityManager;
 import android.net.NetworkCapabilities;
 import android.net.Uri;
-import android.speech.RecognizerIntent;
 import android.text.InputType;
 import android.view.KeyEvent;
 import android.view.WindowManager;
@@ -23,6 +22,7 @@ final class Voice {
     static final int IMPORT=18;
     private final HomeActivity a;
     private final Gemini gemini;
+    final CarSpeech speech;
     private boolean busy;
     private boolean privateBuild;
     private int keyRevision;
@@ -32,6 +32,7 @@ final class Voice {
         a=home;
         gemini=new Gemini(a.prefs);
         loadTestKey(false);
+        speech=new CarSpeech(a,this);
     }
 
     boolean enabled() { return a.prefs.contains("gemini.encrypted"); }
@@ -65,6 +66,7 @@ final class Voice {
     private void keyChanged() {
         keyRevision++;
         testStatus="ยังไม่ได้ทดสอบ";
+        if(speech!=null) speech.processing(false);
     }
 
     String status() { return testStatus; }
@@ -73,8 +75,7 @@ final class Voice {
         ConnectivityManager cm=a.getSystemService(ConnectivityManager.class);
         NetworkCapabilities net=cm.getNetworkCapabilities(cm.getActiveNetwork());
         boolean online=net!=null && net.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
-        boolean speech=new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).resolveActivity(a.getPackageManager())!=null;
-        return "อินเทอร์เน็ต: "+(online?"เชื่อมต่อ":"ยังไม่ยืนยัน")+"     รับเสียง: "+(speech?"พบบริการ":"ไม่พบบริการ");
+        return "อินเทอร์เน็ต: "+(online?"เชื่อมต่อ":"ยังไม่ยืนยัน")+"     รับเสียง: "+(speech.available()?"พบบริการ":"ไม่พบบริการ");
     }
 
     void test(TextView result) {
@@ -125,7 +126,7 @@ final class Voice {
         field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         field.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO);
         AlertDialog dialog=new AlertDialog.Builder(a).setTitle("Gemini • ตัวเลือกเพิ่มเติม")
-            .setMessage("เก็บคีย์เข้ารหัสเฉพาะเครื่องนี้ คำสั่งที่ระบบพื้นฐานไม่เข้าใจจะส่งเป็นข้อความไปยัง Google และอาจมีค่าใช้จ่าย")
+            .setMessage("เก็บคีย์เข้ารหัสเฉพาะเครื่องนี้ คำค้นหาเพลง จุดหมาย และคำสั่งที่ระบบพื้นฐานไม่เข้าใจจะส่งเป็นข้อความให้ Gemini และอาจมีค่าใช้จ่าย")
             .setView(field).setPositiveButton("บันทึก",(d,i)->{
                 save(field.getText().toString(),refresh);
             }).setNeutralButton("ปิดและลบคีย์",(d,i)->{
@@ -146,7 +147,7 @@ final class Voice {
 
     void pickKey() {
         new AlertDialog.Builder(a).setTitle("นำเข้าคีย์โดยไม่ต้องพิมพ์")
-            .setMessage("เลือกไฟล์ส่วนตัว .txt ที่มีคีย์บรรทัดเดียว หรือ GEMINI_API_KEY=… จากเครื่องหรือ Drive ระบบจะเก็บคีย์แบบเข้ารหัสแทนคีย์เดิม และส่งข้อความที่ไม่รู้จักให้ Google ซึ่งอาจมีค่าใช้จ่าย")
+            .setMessage("เลือกไฟล์ส่วนตัว .txt ที่มีคีย์บรรทัดเดียว หรือ GEMINI_API_KEY=… ระบบจะเก็บคีย์เข้ารหัสแทนคีย์เดิม เมื่อสั่งเพลง ค้นหาจุดหมาย หรือใช้คำสั่งอื่นที่ระบบพื้นฐานไม่เข้าใจ จะส่งข้อความให้ Gemini และอาจมีค่าใช้จ่าย")
             .setPositiveButton("เลือกไฟล์",(d,i)->{
                 try {
                     a.startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
@@ -177,14 +178,7 @@ final class Voice {
     }
 
     void listen() {
-        Intent intent=new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            .putExtra(RecognizerIntent.EXTRA_LANGUAGE,"th-TH")
-            .putExtra(RecognizerIntent.EXTRA_PROMPT,"พูดคำสั่ง เช่น เปิดเพลง หรือ นำทางไปสยาม");
-        try { a.startActivityForResult(intent,17); }
-        catch(android.content.ActivityNotFoundException | SecurityException ex) {
-            a.message("ไม่พบบริการรับเสียง ลองพิมพ์แทน");type();
-        }
+        speech.tap();
     }
 
     void type() {
@@ -198,6 +192,7 @@ final class Voice {
         String text=line.trim();
         if(text.isEmpty() || text.length()>200 || busy) return;
         String s=text.toLowerCase(Locale.ROOT).replaceAll("\\s+","");
+        if(s.matches("(หยุด|ยกเลิก|จบ)(การ)?นำทาง")) { a.endDirections();return; }
         if(s.matches(".*(อย่า|ยกเลิก|ไม่ต้อง).*")) return;
         if(s.matches(".*(หน้าแรก|หน้าหลัก|หน้าโฮม).*")) { a.home();return; }
         if(s.matches(".*(แอปทั้งหมด|แอพทั้งหมด).*")) { a.drawer();return; }
@@ -214,7 +209,7 @@ final class Voice {
         if(s.contains("แบ่งจอ") || s.contains("แบ่งหน้าจอ") || s.contains("แบ่งครึ่ง") ||
                 (s.contains("แผนที่") && s.contains("เพลง"))) {
             boolean half=s.contains("ครึ่ง") || s.contains("50");
-            a.prefs.edit().putBoolean("half",half).putString("panel0","เพลง").putString("panel1","Maps").apply();
+            a.prefs.edit().putBoolean("half",half).putString("panel0","Maps").putString("panel1","เพลง").apply();
             a.home();return;
         }
         if(s.matches(".*(ลด|เบา|เพิ่ม|หรี่|ปรับ|ดัง).*(เสียง|สว่าง|แสง).*")) {
@@ -228,28 +223,38 @@ final class Voice {
         if(s.contains("เพลงถัด")||s.contains("เพลงต่อไป")||s.contains("ข้ามเพลง")) { execute("next","");return; }
         if(s.contains("เพลงก่อน")||s.contains("ย้อนเพลง")) { execute("previous","");return; }
         if(s.matches(".*(หยุดเพลง|พักเพลง|หยุดเล่น|(?<!เ)ปิดเพลง).*")) { execute("pause","");return; }
-        Matcher destination=Pattern.compile("(?:นำทาง(?:ไป)?|พา(?:ฉัน|ผม)?ไป|เปิดแผนที่(?:ไป)?)\\s*(.*)").matcher(text);
-        if(destination.find()) { execute("map",destination.group(1));return; }
-        Matcher music=Pattern.compile("(?:เปิด|ฟัง|เล่น)เพลง(?:ของ)?\\s*(.*)").matcher(text);
-        if(music.find()) { execute("music",music.group(1));return; }
-        if(!enabled()) { a.message("ไม่เข้าใจคำสั่ง ลองเปิดเพลง หรือ เปิดแผนที่");return; }
+        if(!enabled()) { localSearch(text);return; }
         final int revision=keyRevision;
-        busy=true;a.message("Gemini กำลังแปลคำสั่ง");
+        busy=true;speech.processing(true);
         new Thread(()->{
             try {
                 org.json.JSONObject result=gemini.request(text);
                 a.runOnUiThread(()->{
-                    busy=false;
-                    if(!a.isDestroyed() && a.hasWindowFocus() && enabled() && revision==keyRevision)
-                        execute(result.optString("action"),result.optString("query"));
+                    busy=false;speech.processing(false);
+                    if(!a.isDestroyed() && a.hasWindowFocus() && enabled() && revision==keyRevision) {
+                        String action=result.optString("action","unknown");
+                        if(action.equals("unknown")) localSearch(text);
+                        else execute(action,result.optString("query"));
+                    }
                 });
             } catch(Exception error) {
                 a.runOnUiThread(()->{
-                    busy=false;
-                    if(!a.isDestroyed() && revision==keyRevision) a.message(Gemini.describe(error));
+                    busy=false;speech.processing(false);
+                    if(!a.isDestroyed() && a.hasWindowFocus() && revision==keyRevision) {
+                        a.message(Gemini.describe(error));
+                        localSearch(text);
+                    }
                 });
             }
         },"voice-intent").start();
+    }
+
+    private void localSearch(String text) {
+        Matcher destination=Pattern.compile("(?:นำทาง(?:ไป)?|พา(?:ฉัน|ผม)?ไป|เปิดแผนที่(?:ไป)?)\\s*(.*)").matcher(text);
+        if(destination.find()) { execute("map",destination.group(1));return; }
+        Matcher music=Pattern.compile("(?:เปิด|ฟัง|เล่น)เพลง(?:ของ)?\\s*(.*)").matcher(text);
+        if(music.find()) { execute("music",music.group(1));return; }
+        a.message("ไม่เข้าใจคำสั่ง ลองเปิดเพลง หรือ นำทางไปสยาม");
     }
 
     private void execute(String action,String query) {
@@ -258,10 +263,7 @@ final class Voice {
             case "home":a.home();break;
             case "apps":a.drawer();break;
             case "map":
-                if(q.isEmpty()) a.fullPanel("Maps");
-                else if(!a.launch(new Intent(Intent.ACTION_VIEW,Uri.parse("google.navigation:q="+q))
-                        .setPackage(a.packageFor("Google Maps"))))
-                    a.url("https://www.google.com/maps/dir/?api=1&destination="+q);
+                a.directions(query);
                 break;
             case "music":
                 String player=a.musicName();

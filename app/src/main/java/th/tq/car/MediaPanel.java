@@ -3,6 +3,7 @@ package th.tq.car;
 import android.app.AlertDialog;
 import android.content.ComponentName;
 import android.graphics.Bitmap;
+import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.media.AudioManager;
 import android.media.MediaMetadata;
@@ -12,8 +13,11 @@ import android.media.session.MediaSessionManager;
 import android.media.session.PlaybackState;
 import android.os.SystemClock;
 import android.provider.Settings;
+import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.View;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
@@ -23,7 +27,7 @@ import java.util.Locale;
 
 final class MediaPanel {
     final HomeActivity a;
-    final LinearLayout view;
+    final FrameLayout view;
     private final ImageView art, play, providerIcon;
     private final TextView title, artist, times, provider;
     private final SeekBar seek;
@@ -40,12 +44,20 @@ final class MediaPanel {
     MediaPanel(HomeActivity host) {
         a = host;
         manager = a.getSystemService(MediaSessionManager.class);
-        view = a.column();
-        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[]{0xff533540, 0xff1c1d25});
-        bg.setCornerRadius(a.p(24));
-        view.setBackground(bg);
-        view.setPadding(a.p(22), a.p(6), a.p(22), a.p(12));
+        view = new FrameLayout(a);
+        view.setBackground(a.bg(0xff1c1d25));
+        view.setClipToOutline(true);
+        art = a.image(R.drawable.sunset, "เล่นหรือพัก", v -> key(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE));
+        art.setPadding(0,0,0,0);
+        art.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        view.addView(art,-1,-1);
+        View shade=new View(a);
+        shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+            new int[]{0xa0091425,0x18051628,0x55041531,0xe10a1936,0xfa0a1630}));
+        view.addView(shade,-1,-1);
+        LinearLayout body=a.column();
+        body.setPadding(a.p(22),a.p(8),a.p(22),a.p(18));
+        view.addView(body,-1,-1);
         LinearLayout top = a.row();
         providerIcon=a.image(R.drawable.spotify,"เลือกวิดเจ็ตเพลง",v -> a.widgets.choose("เพลง"));
         provider=a.text("",20,v -> a.widgets.choose("เพลง"));
@@ -62,18 +74,20 @@ final class MediaPanel {
         a.flex(top,provider,1);
         a.add(top,a.text("คิวเพลง",18,v -> queue()),88,56);
         a.add(top, a.image(R.drawable.expand, "ขยายเพลง", v -> a.expand("เพลง")), 56, 56);
-        a.add(view, top, -1, 62);
-        art = a.image(R.drawable.sunset, "เล่นหรือพัก", v -> key(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE));
-        art.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        a.flex(view, art, 1);
-        title = a.text("", 27, v -> queue());
+        a.add(body, top, -1, 62);
+        a.flex(body,new View(a),1);
+        title = a.text("", 29, v -> queue());
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+        title.setShadowLayer(6,0,2,0xbb000000);
         artist = a.text("", 19, v -> {
             if(!access) a.system(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS);
             else queue();
         });
-        artist.setTextColor(0xffd0c3cb);
-        a.add(view, title, -1, 44);
-        a.add(view, artist, -1, 35);
+        artist.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
+        artist.setTextColor(0xffe0e9ff);
+        a.add(body, title, -1, 46);
+        a.add(body, artist, -1, 36);
         seek = new SeekBar(a);
         seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             public void onProgressChanged(SeekBar bar, int pos, boolean user) {}
@@ -83,18 +97,26 @@ final class MediaPanel {
                 if (current != null) current.getTransportControls().seekTo(bar.getProgress());
             }
         });
-        a.add(view, seek, -1, 40);
-        times = a.text("", 16, null);
-        a.add(view, times, -1, 26);
+        seek.setPadding(a.p(8),0,a.p(8),0);
+        seek.setProgressTintList(android.content.res.ColorStateList.valueOf(0xffdae6ff));
+        seek.setThumbTintList(android.content.res.ColorStateList.valueOf(0xffffffff));
+        LinearLayout timeline=a.row();
+        a.flex(timeline,seek,1);
+        times = a.text("", 15, null);
+        a.add(timeline,times,120,-1);
+        a.add(body,timeline,-1,44);
         LinearLayout controls = a.row();
         ImageView back = a.image(R.drawable.next, "เพลงก่อนหน้า", v -> key(KeyEvent.KEYCODE_MEDIA_PREVIOUS));
         back.setRotation(180);
         a.flex(controls, back, 1);
         play = a.image(R.drawable.play, "เล่นหรือพัก", v -> key(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE));
-        play.setBackground(a.bg(0xff85485a));
-        a.add(controls, play, 74, 70);
+        GradientDrawable circle=new GradientDrawable();
+        circle.setShape(GradientDrawable.OVAL);circle.setColor(0xfff3f7ff);
+        play.setBackground(circle);play.setColorFilter(0xff14234c);
+        play.setPadding(a.p(18),a.p(18),a.p(18),a.p(18));
+        a.add(controls, play, 80, 80);
         a.flex(controls, a.image(R.drawable.next, "เพลงถัดไป", v -> key(KeyEvent.KEYCODE_MEDIA_NEXT)), 1);
-        a.add(view, controls, -1, 76);
+        a.add(body, controls, -1, 88);
         refreshSource();
     }
 
@@ -144,7 +166,7 @@ final class MediaPanel {
         artist.setText(!access ? "แตะเพื่ออนุญาตการแสดงข้อมูลเพลง" :
                 data == null ? "ยังไม่มีเพลง • แตะชื่อแอปเพื่อเลือกวิดเจ็ต" : data.getDescription().getSubtitle());
         Bitmap cover = data == null ? null : data.getDescription().getIconBitmap();
-        if (cover == null) art.setImageResource(R.drawable.sunset);
+        if (cover == null || cover.isRecycled()) art.setImageResource(R.drawable.sunset);
         else art.setImageBitmap(cover);
         long duration = data == null ? 0 : data.getLong(MediaMetadata.METADATA_KEY_DURATION);
         seek.setMax((int)Math.max(0, Math.min(Integer.MAX_VALUE, duration)));

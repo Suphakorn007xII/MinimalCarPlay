@@ -51,12 +51,15 @@ final class PanelWidgets extends AppWidgetHost {
 
     private String app(String panel) { return panel.equals("Maps")?"Google Maps":a.musicName(); }
     private String pref(String pkg) { return "widget."+pkg; }
+    void builtIn(String panel) {
+        a.prefs.edit().putBoolean("native."+a.packageFor(app(panel)),true).apply();
+    }
 
     void choose(String panel) {
         String name=app(panel),pkg=a.packageFor(name);
         ArrayList<AppWidgetProviderInfo> options=new ArrayList<>();
         ArrayList<String> labels=new ArrayList<>();
-        labels.add(panel.equals("Maps")?"แผนที่และค้นหาใน Launcher":"ตัวควบคุมเพลงใน Launcher");
+        labels.add(panel.equals("Maps")?"นำทางใน Launcher • OSRM":"ปกเพลงเต็มแผง • Launcher");
         if(manager!=null) {
             try {
                 for(AppWidgetProviderInfo info:manager.getInstalledProviders()) {
@@ -123,7 +126,7 @@ final class PanelWidgets extends AppWidgetHost {
         if(bound(pending,target)==null) { failed();return; }
         // Keep the old widget until both permission and configuration have succeeded.
         int old=a.prefs.getInt(pref(target),0);
-        a.prefs.edit().putInt(pref(target),pending).apply();
+        a.prefs.edit().putInt(pref(target),pending).putBoolean("native."+target,false).apply();
         pending=0;target=null;
         release(old);
         a.home();
@@ -138,7 +141,7 @@ final class PanelWidgets extends AppWidgetHost {
     View view(String panel) {
         String name=app(panel),pkg=a.packageFor(name);
         int id=a.prefs.getInt(pref(pkg),0);
-        if(id==0 || manager==null) return null;
+        if(id==0 || manager==null || a.prefs.getBoolean("native."+pkg,true)) return null;
         try {
             AppWidgetProviderInfo info=bound(id,pkg);
             if(info==null) return null;
