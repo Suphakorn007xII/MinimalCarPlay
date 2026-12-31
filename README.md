@@ -1,4 +1,4 @@
-# Minimal CarPlay 0.9.0
+# Minimal CarPlay 0.9.1
 
 Android Home launcher for landscape head units (Android 8+, target Android 13).
 The native Java app in `app/` runs without the HTML prototype, Node, or a PC.
@@ -6,7 +6,7 @@ The native Java app in `app/` runs without the HTML prototype, Node, or a PC.
 ## ทดลองติดตั้งบน TQ9
 
 1. จอดรถก่อนทดสอบ จดชื่อ Launcher เดิมไว้ และอย่าปิดหรือลบแอประบบเดิม
-2. อัปเดตจาก GitHub Releases ด้วย `MinimalCarPlay-v0.9.0.apk` (รหัสรุ่น 90) เปิดคู่จอ → แตะติดตั้ง Google Maps สด → อนุญาตติดตั้งอัปเดต → ใช้ไฟล์ส่วนตัว `maps-unlock.txt` หรือกรอกรหัส 32 ตัว (ไม่ใช่ API key) → ยืนยันอัปเดตเป็นรุ่น Maps (รหัสรุ่น 91) เปิดคู่จออีกครั้งและอนุญาตตำแหน่งแม่นยำ ขณะใช้แอปเท่านั้น
+2. อัปเดตจาก GitHub Releases ด้วย `MinimalCarPlay-v0.9.1.apk` (รหัสรุ่น 92) เปิดคู่จอ → แตะติดตั้ง Google Maps สด → อนุญาตติดตั้งอัปเดต → ใช้ไฟล์ส่วนตัว `maps-unlock.txt` หรือกรอกรหัส 32 ตัว (ไม่ใช่ API key) → ยืนยันอัปเดตเป็นรุ่น Maps (รหัสรุ่น 93) เปิดคู่จออีกครั้งและอนุญาตตำแหน่งแม่นยำ ขณะใช้แอปเท่านั้น
 3. เปิด **Minimal CarPlay** จากรายการแอปก่อน ยังไม่ต้องตั้งเป็น Home ทดสอบทั้งเสียงสื่อ ปุ่ม Home ของรถ กล้องถอย และการกลับจากโหมดพัก
 4. กดค้างบนปุ่มด้านล่างเพื่อเลือกแอปจริง เช่น ZLink/TLink หรือกล้อง 360° หากเปลี่ยน Home หรือ Apps ให้กดค้างอีกครั้งแล้วเลือก **คืนค่าเดิม** หรือใช้ **ตั้งค่า → เมนูลัด**
 5. เลือก **ตั้งค่า → หน้าจอหลัก** เพื่อเลือกภาพพื้นหลัง แอปทางลัด 4 ช่อง แผงเพลง และวิดเจ็ตของแอปที่ติดตั้ง
@@ -26,7 +26,7 @@ The native Java app in `app/` runs without the HTML prototype, Node, or a PC.
 - แผงเพลงติดตาม MediaSession ที่เล่นอยู่ ใช้ชื่อเพลง ศิลปิน และปกจากการแจ้งเตือนสื่อเมื่อแอปไม่ส่งข้อมูลครบ ไม่เก็บประวัติ
 - แตะ **Wi-Fi** หรือ **Bluetooth** ด้านบน หรือเข้า **ตั้งค่า → ระบบรถ** เพื่อเปิดแผงหรือหน้าตั้งค่าของ Android หากเฟิร์มแวร์ไม่มีเมนูเฉพาะ แอปจะลองเปิดการตั้งค่าหลักแทน
 
-## นำทางและสั่งเสียง v0.9.0
+## นำทางและสั่งเสียง v0.9.1
 
 - การค้นหาจุดหมายหรือสั่งนำทางเปิดแอป Google Maps ภายนอก ไม่มีการบังคับแบ่งจอของระบบ
 - **MAPS-PRIVATE** เปิดแท็บคู่จอ แล้วเลือกตำแหน่งแม่นยำและอนุญาตขณะใช้แอป แผนที่ Google ในแผงขวาจะตามรถเมื่อมีพิกัดใหม่ กดขยายเพื่อใช้พื้นที่กลางจอ ลากเพื่อเลื่อนเอง แตะตำแหน่งรถเพื่อติดตามอีกครั้ง ปุ่มจราจรเปิดปิดข้อมูลจราจรในพื้นที่ที่ Google รองรับ ถ้าเคยเลือกวิดเจ็ตให้เลือกแผง Google Maps สด จากเมนูแผนที่ ต้องมี Google Play services อินเทอร์เน็ต GPS และคีย์ที่ได้รับอนุญาตสำหรับ Maps SDK for Android ไม่มีการเก็บประวัติพิกัดใน Launcher แต่ Google Maps SDK อาจรับข้อมูลตามการใช้งานแผนที่
@@ -67,7 +67,7 @@ The native Java app in `app/` runs without the HTML prototype, Node, or a PC.
 
 รุ่นแผนที่สดใช้ `gradle -PmapsProbe -Pandroid.useAndroidX=true :app:assembleDebug` กับ SDK 35, Build Tools 35.0.0, `.tools/debug.keystore` และ `GOOGLE_MAPS_API_KEY` ใน `.env` ผลลัพธ์อยู่ที่ `build/private/maps-probe/outputs/apk/debug/app-debug.apk` จำกัดคีย์ให้ตรงกับ `th.tq.car` และ SHA-1 ของใบรับรอง **ห้ามเผยแพร่ APK รุ่นนี้หรือโฟลเดอร์ Build เนื่องจากอ่านคีย์ได้** รุ่นด้านล่างที่ใช้ `-PrivateTest` เป็นคนละรุ่นและไม่มีแผนที่สด
 
-`.\build.ps1 -PrivateTest` สร้างรุ่นปกติและ `build/private/MinimalCarPlay-v0.9.0-PRIVATE.apk` โดยรุ่น PRIVATE มีเฉพาะค่า `GEMINI_API_KEY` จาก `.env` **ผู้ที่ได้รับ APK ส่วนตัวสามารถอ่านคีย์ได้ ห้ามเผยแพร่ไฟล์นี้** ใช้เฉพาะอุปกรณ์ที่ไว้ใจและคีย์สำหรับทดสอบเท่านั้น
+`.\build.ps1 -PrivateTest` สร้างรุ่นปกติและ `build/private/MinimalCarPlay-v0.9.1-PRIVATE.apk` โดยรุ่น PRIVATE มีเฉพาะค่า `GEMINI_API_KEY` จาก `.env` **ผู้ที่ได้รับ APK ส่วนตัวสามารถอ่านคีย์ได้ ห้ามเผยแพร่ไฟล์นี้** ใช้เฉพาะอุปกรณ์ที่ไว้ใจและคีย์สำหรับทดสอบเท่านั้น
 
 เมื่อเปิดครั้งแรก แอปจะนำเข้าคีย์หากไม่มีคีย์เดิมและไม่ได้ปิด Gemini ไว้ หากต้องการเปลี่ยนคีย์เดิม ให้เลือก **ผู้ช่วยเสียง → Gemini API → ใช้คีย์จาก APK ทดสอบ** ปิด Gemini แล้วจะไม่เปิดกลับเอง การปิดจะลบคีย์ที่บันทึกไว้ในแอป แต่ไม่เปลี่ยนข้อมูลในไฟล์ APK
 
@@ -79,6 +79,6 @@ Open the project in Android Studio with SDK 35, JDK 17 and Gradle 8.9, or run
 `gradle :app:assembleDebug`. Gradle output: `app/build/outputs/apk/debug/app-debug.apk`.
 The Windows `build.ps1` alternative is for the tool layout already installed in this workspace:
 `.tools/java/jdk-*`, `.tools/sdk/android-35`, `.tools/bt/android-15` (Build Tools 35).
-It writes `build/MinimalCarPlay-v0.9.0.apk`. Keep `.tools/debug.keystore` private for
+It writes `build/MinimalCarPlay-v0.9.1.apk`. Keep `.tools/debug.keystore` private for
 subsequent test updates. Android Studio may use a different debug certificate.
 This test APK is not intended for production distribution.
