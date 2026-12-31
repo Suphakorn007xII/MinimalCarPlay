@@ -13,6 +13,7 @@ import android.os.SystemClock;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
+import android.util.Base64;
 import android.widget.TextView;
 import java.util.List;
 
@@ -25,6 +26,9 @@ final class CarSpeech {
     private final Runnable retry=this::listenForWake;
     private final Runnable watchdog=this::timedOut;
     private final WakePhrase.Turn turn=new WakePhrase.Turn();
+    private final WakeInput input=new WakeInput();
+    private byte[][] samples;
+    private boolean training,monitoring,trainAfterGrant;
     private final Runnable openCommand=()->openPending();
     private SpeechRecognizer recognizer;
     private boolean foreground,commandMode,localFailed,waitingPermission,enableAfterGrant,thinking;
@@ -38,6 +42,13 @@ final class CarSpeech {
     CarSpeech(HomeActivity home,Voice owner) {
         a=home;voice=owner;
         label=a.text("",17,null);
+        String[] saved=a.prefs.getString("wakeSamples","").split(",");
+        if(saved.length==3) {
+            samples=new byte[3][];
+            try {
+                for(int i=0;i<3;i++) samples[i]=Base64.decode(saved[i],Base64.NO_WRAP);
+            } catch(IllegalArgumentException invalid) { samples=null; }
+        }
         idle();
     }
 
@@ -65,10 +76,13 @@ final class CarSpeech {
     }
 
     String status() {
+        if(training) return "กำลังสอนเสียง";
+        if(monitoring) return "รอคำปลุกในเครื่อง";
         if(!permitted()) return "ยังไม่มีสิทธิ์ไมค์";
         if(!available()) return "ไม่พบบริการรับเสียง";
-        if(!wake()) return "ไมค์ได้รับอนุญาต";
         if(thinking) return "กำลังประมวลผล";
+        if(pendingCommand) return "รอเสียงติ๊ก";
+        if(!wake() && !ready) return "ไมค์ได้รับอนุญาต";
         if(ready) return commandMode?"ฟังคำสั่งอยู่":offline?"รอคำปลุก • ในเครื่อง":"รอคำปลุก • ระบบ";
         return lastIssue.isEmpty()?"กำลังเตรียมไมค์":lastIssue;
     }
@@ -88,28 +102,86 @@ final class CarSpeech {
 
     void resume() {
         foreground=true;
-        if(recognizer!=null || pendingCommand) return;
+        if(recognizer!=null || pendingCommand || monitoring || training) return;
         a.updateWakeLabel();
         if(waitingPermission && permitted()) {
             waitingPermission=false;
-            if(enableAfterGrant) setWake(true);
+            if(trainAfterGrant) { trainAfterGrant=false;beginTraining(); }
+            else if(enableAfterGrant) setWake(true);
             else followUp();
         } else if(!waitingPermission) { idle();schedule(600); }
     }
 
     void pause() {
         foreground=false;reset();
+        idle();
         if(tone!=null) { tone.release();tone=null; }
     }
 
     void toggle() {
+        if(training) { reset();idle();schedule(600);a.updateWakeLabel();return; }
         if(wake()) { setWake(false);return; }
         if(!available()) { a.message("เปิดบริการรู้จำเสียงของ Android และภาษาไทยก่อน");return; }
         new AlertDialog.Builder(a).setTitle("เปิดโหมด “เฮ้ ปาเจโร่” ?")
-            .setMessage("พูด “เฮ้ ปาเจโร่” แล้วหยุด รอเสียงติ๊กหนึ่งครั้งก่อนพูดคำสั่ง เช่น “เพลงถัดไป” ระบบฟังเป็นช่วงเฉพาะเมื่อ Launcher อยู่ด้านหน้า Android อาจส่งเสียงไปประมวลผลออนไลน์และทำให้เพลงเบาลง บางคำสั่งจะส่งให้ Gemini หากตั้งคีย์ไว้")
+            .setMessage("พูด “เฮ้ ปาเจโร่” แล้วรอเสียงติ๊กก่อนพูดคำสั่ง เช่น “เพลงถัดไป” เฉพาะเมื่อ Launcher อยู่ด้านหน้า "+(trained()?"รอคำปลุกในเครื่องต่อเนื่อง":"หากยังไม่สอนเสียง จะรอคำปลุกเป็นช่วงด้วย Android")+" บริการถอดเสียงอาจประมวลผลออนไลน์และทำให้เพลงเบาลง บางคำสั่งส่งให้ Gemini เมื่อตั้งคีย์ไว้")
             .setPositiveButton("เปิดใช้งาน",(d,i)->{
                 if(permitted()) setWake(true);else permission(true);
             }).setNegativeButton("ยกเลิก",null).show();
+    }
+
+    boolean trained() { return samples!=null; }
+
+    void forget() {
+        samples=null;
+        a.prefs.edit().remove("wakeSamples").apply();
+        setWake(false);
+        a.settings(3);
+    }
+
+    void train() {
+        if(thinking || waitingPermission || training) return;
+        if(!available()) { a.message("ต้องมีบริการถอดเสียง Android สำหรับคำสั่ง");return; }
+        new AlertDialog.Builder(a).setTitle("สอนเสียง “เฮ้ ปาเจโร่” • ทดลอง")
+            .setMessage("จอดรถและปิดเพลงก่อน รอข้อความแล้วพูด 3 ครั้ง เว้นจังหวะทุกครั้ง เก็บเฉพาะรูปแบบเสียงในเครื่อง ไม่เก็บไฟล์เสียง เปิดฟังต่อเนื่องเฉพาะหน้า Launcher เมื่อสำเร็จ อาจฟังผิดในที่เสียงดัง คำสั่งหลังเสียงติ๊กอาจถอดเสียงออนไลน์")
+            .setPositiveButton("เริ่มสอน",(d,i)->{
+                if(permitted()) beginTraining();
+                else { trainAfterGrant=true;permission(true); }
+            }).setNegativeButton("ยกเลิก",null).show();
+    }
+
+    private void beginTraining() {
+        reset();training=true;
+        label.setText("เตรียมไมค์…");
+        int id=generation;
+        handler.postDelayed(()->{
+            if(id!=generation || !foreground) return;
+            if(!a.hasWindowFocus()) { reset();idle();schedule(900);return; }
+            localWake(true);
+        },650);
+    }
+
+    private void localWake(boolean enroll) {
+        monitoring=!enroll;
+        input.listen(handler,enroll?null:samples,index->{
+            failures=0;
+            if(enroll) {
+                String prompt=index<0?"เสียงไม่ตรง ลองอีกครั้ง":"พูด “เฮ้ ปาเจโร่” ครั้งที่ "+(index+1)+"/3";
+                label.setText(prompt);a.message(prompt);
+            } else label.setText("รอคำปลุกในเครื่อง");
+            a.updateWakeLabel();
+        },result->{
+            if(result==null) {
+                if(enroll) { reset();idle();a.message("สอนไม่สำเร็จ ลองในที่เงียบและตรวจไมค์");schedule(1000); }
+                else failure(SpeechRecognizer.ERROR_AUDIO);
+                a.updateWakeLabel();
+            } else if(enroll) {
+                samples=result;
+                String[] encoded=new String[3];
+                for(int i=0;i<3;i++) encoded[i]=Base64.encodeToString(samples[i],Base64.NO_WRAP);
+                a.prefs.edit().putString("wakeSamples",String.join(",",encoded)).apply();
+                setWake(true);a.settings(3);a.message("พร้อมรอคำปลุกในเครื่อง");
+            } else followUp();
+        });
     }
 
     private void setWake(boolean enabled) {
@@ -126,11 +198,12 @@ final class CarSpeech {
     void result(int request) {
         if(request!=MIC) return;
         if(!permitted()) {
-            waitingPermission=false;setWake(false);a.message("อนุญาตไมโครโฟนในสิทธิ์ของแอปเพื่อสั่งเสียง");
+            waitingPermission=false;trainAfterGrant=false;setWake(false);a.message("อนุญาตไมโครโฟนในสิทธิ์ของแอปเพื่อสั่งเสียง");
         } else if(foreground) resume();
     }
 
     void tap() {
+        if(training) { toggle();return; }
         if(thinking || waitingPermission || pendingCommand) return;
         if(!available()) { a.message("ไม่พบบริการถอดเสียง ลองพิมพ์แทน");voice.type();return; }
         if(!permitted()) { permission(false);return; }
@@ -145,15 +218,17 @@ final class CarSpeech {
     }
 
     private void listenForWake() {
-        if(!foreground || !wake() || thinking || pendingCommand || recognizer!=null) return;
+        if(!foreground || !wake() || thinking || pendingCommand || recognizer!=null || training || monitoring) return;
         if(!a.hasWindowFocus()) { schedule(750);return; }
         if(!permitted()) { failure(SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS);return; }
         if(!available()) { failure(SpeechRecognizer.ERROR_CLIENT);return; }
-        start(false);
+        if(trained()) localWake(false);
+        else start(false);
     }
 
     private void reset() {
         generation++;
+        input.stop();monitoring=false;training=false;commandMode=false;
         ready=false;pendingCommand=false;
         handler.removeCallbacks(openCommand);
         handler.removeCallbacks(retry);
@@ -168,6 +243,7 @@ final class CarSpeech {
     private void followUp() {
         reset();
         pendingCommand=true;
+        a.updateWakeLabel();
         failures=0;earlyStops=0;
         label.setText("รอเสียงตอบรับ…");
         // Give the previous Android service time to release the microphone.
@@ -276,12 +352,13 @@ final class CarSpeech {
     }
 
     private void failure(int code) {
+        boolean command=commandMode;
         reset();idle();
         boolean silence=code==SpeechRecognizer.ERROR_NO_MATCH || code==SpeechRecognizer.ERROR_SPEECH_TIMEOUT;
         if(silence) {
             failures=0;
-            if(commandMode) a.message("ไม่ได้ยินคำสั่ง ลองเรียกใหม่");
-            schedule(commandMode?1500:950);
+            if(command) a.message("ไม่ได้ยินคำสั่ง ลองเรียกใหม่");
+            schedule(command?1500:950);
             return;
         }
         failures=Math.min(6,failures+1);
@@ -295,7 +372,7 @@ final class CarSpeech {
             case SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE: lastIssue="ตรวจภาษาไทย";break;
             default: lastIssue="บริการเสียง ("+code+")";
         }
-        if(commandMode || failures==1) a.message(lastIssue);
+        if(command || failures==1) a.message(lastIssue);
         if(!wake()) return;
         label.setTextColor(0xffffc670);
         label.setText(lastIssue);

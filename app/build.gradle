@@ -8,8 +8,8 @@ android {
         applicationId 'th.tq.car'
         minSdk 26
         targetSdk 33
-        versionCode 108
-        versionName '0.10.4'
+        versionCode 110
+        versionName '0.10.5'
     }
 }
 
@@ -25,7 +25,7 @@ if (project.hasProperty('mapsProbe')) {
     layout.buildDirectory.set(rootProject.layout.buildDirectory.dir('private/maps-probe'))
     android {
         // The public installer and the unlocked Maps edition are consecutive updates.
-        defaultConfig.versionCode = 109
+        defaultConfig.versionCode = 111
         buildToolsVersion '35.0.0'
         sourceSets.debug {
             java.srcDir 'src/mapsProbe/java'

@@ -199,7 +199,7 @@ final class Voice {
         if(s.contains("กล้อง")) { a.open("กล้อง 360°");return; }
         if(s.matches("(เปิด)?(youtubemusic|ยูทูบมิวสิค|ยูทูปมิวสิค)")) {
             a.prefs.edit().putString("musicProvider","YouTube Music").apply();
-            a.media.refreshSource();a.fullPanel("เพลง");return;
+            a.media.refreshSource();a.musicPage("YouTube Music","");return;
         }
         if(s.matches("(เปิด)?(googlemaps?|กูเกิลแมป|กูเกิลแมพ)")) { a.fullPanel("Maps");return; }
         if(s.contains("แผนที่เต็มจอ")) { a.fullPanel("Maps");return; }
@@ -271,10 +271,7 @@ final class Voice {
                 String player=a.musicName();
                 if(q.isEmpty()) a.media.key(KeyEvent.KEYCODE_MEDIA_PLAY);
                 else if(!a.media.playSearch(query)) {
-                    Intent search=new Intent(android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
-                        .putExtra(android.app.SearchManager.QUERY,query).setPackage(a.packageFor(player));
-                    if(!a.launch(search)) a.url((player.equals("Spotify")?"https://open.spotify.com/search/":
-                            "https://music.youtube.com/search?q=")+q);
+                    a.musicPage(player,query);
                 }
                 break;
             case "pause":a.media.key(KeyEvent.KEYCODE_MEDIA_PAUSE);break;

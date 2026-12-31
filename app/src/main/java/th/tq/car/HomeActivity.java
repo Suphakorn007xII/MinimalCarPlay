@@ -26,6 +26,9 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
 import android.widget.*;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -107,6 +110,8 @@ public class HomeActivity extends Activity {
     private boolean lightPrompt;
     private AudioManager audio;
     private MapPanel map;
+    private WebView browser;
+    private boolean advancedVoice;
     PanelWidgets widgets;
     MediaPanel media;
     SharedPreferences prefs;
@@ -175,6 +180,10 @@ public class HomeActivity extends Activity {
     }
     @Override public void onWindowFocusChanged(boolean focus) {
         super.onWindowFocusChanged(focus);
+        if(resumed && voice!=null) {
+            if(focus) voice.speech.resume();
+            else voice.speech.pause();
+        }
         if (focus) {
             immersive();
             if (resumed && map!=null) levels();
@@ -200,13 +209,15 @@ public class HomeActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
+        if(browser!=null) browser.onResume();
         maintenance.refresh();
-        if(prefs.getBoolean("mapsBanner",false)) SessionAccess.refresh();
+        SessionAccess.refresh();
         if(map.consumeReturn() && (!page.equals("home") || !full.equals("split"))) fullPanel("split");
         map.visible(map.view.getParent()!=null);
         voice.speech.resume();
     }
     @Override protected void onPause() {
+        if(browser!=null) browser.onPause();
         cancelAutoPlay();
         quotaTrial.close();
         resumed = false;
@@ -219,6 +230,7 @@ public class HomeActivity extends Activity {
         if(map!=null) map.lowMemory();
     }
     @Override protected void onDestroy() {
+        closeBrowser();
         configureBt(false);
         map.destroy();
         updates.close();
@@ -233,6 +245,7 @@ public class HomeActivity extends Activity {
         else home();
     }
     @Override public void onBackPressed() {
+        if(browser!=null && browser.canGoBack()) { browser.goBack();return; }
         if (!page.equals("home") || !full.isEmpty()) home();
         else if (!isTaskRoot() || !getIntent().hasCategory(Intent.CATEGORY_HOME)) moveTaskToBack(true);
     }
@@ -282,7 +295,8 @@ public class HomeActivity extends Activity {
     }
     TextView text(String label, int size, View.OnClickListener click) {
         TextView t = new TextView(this);
-        t.setGravity(Gravity.CENTER);t.setTextColor(0xfff3f7ff);
+        t.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);t.setTextColor(0xfff3f7ff);
+        t.setPadding(p(8),0,p(4),0);
         t.setTextSize(TypedValue.COMPLEX_UNIT_PX,p(size));
         t.setSingleLine();t.setEllipsize(TextUtils.TruncateAt.END);t.setText(label);
         if (click != null) t.setOnClickListener(click);
@@ -305,8 +319,71 @@ public class HomeActivity extends Activity {
         toast = Toast.makeText(this,label,Toast.LENGTH_SHORT);toast.show();
     }
     boolean launch(Intent intent) {
+        if(Intent.ACTION_MAIN.equals(intent.getAction()) && intent.getComponent()!=null) {
+            String pkg=intent.getComponent().getPackageName();
+            if(pkg.equals(packageFor("Maps"))) { fullPanel("Maps");return true; }
+            for(String name:new String[]{"YouTube Music","YouTube","Spotify"}) {
+                if(pkg.equals(packageFor(name))) { musicPage(name,"");return true; }
+            }
+            if(PlaybackPriority.bluetooth(pkg) || pkg.equals("com.tencent.ibg.joox")) {
+                fullPanel("เพลง");
+                message("แผงควบคุมเพลง • กดค้างที่ไอคอนใน Apps เพื่อเปิดแอปจริง");
+                return true;
+            }
+            if(intent.getComponent().equals(shortcut(3))) return external(intent);
+            new AlertDialog.Builder(this).setTitle("แอปนี้ไม่มีแผงใน Launcher")
+                .setMessage("เลือกวิดเจ็ตของแอปถ้ามี หรือเปิดแอปจริงเต็มจอภายนอก")
+                .setPositiveButton("เลือกวิดเจ็ต",(d,i)->widgets.chooseFull())
+                .setNeutralButton("เปิดภายนอก ↗",(d,i)->{if(!external(intent)) message("เปิดแอปไม่ได้");})
+                .setNegativeButton("ยกเลิก",null).show();
+            return true;
+        }
+        return external(intent);
+    }
+    private boolean external(Intent intent) {
         try { startActivity(intent);return true; }
         catch (android.content.ActivityNotFoundException | SecurityException ex) { return false; }
+    }
+    private void closeBrowser() {
+        if(browser==null) return;
+        if(browser.getParent()!=null) ((ViewGroup)browser.getParent()).removeView(browser);
+        browser.stopLoading();browser.destroy();browser=null;
+    }
+
+    void musicPage(String name,String query) {
+        String host=name.equals("YouTube Music")?"music.youtube.com":name.equals("Spotify")?"open.spotify.com":"m.youtube.com";
+        String path=host.equals("open.spotify.com")?"/search/":host.equals("music.youtube.com")?"/search?q=":"/results?search_query=";
+        clear("musicWeb");
+        LinearLayout body=column(),bar=row();
+        flex(content,body,1);
+        flex(bar,button("กลับ",v->onBackPressed()),1);
+        flex(bar,text(name+" • เว็บในรถ",19,null),3);
+        flex(bar,button("แผงเพลง",v->fullPanel("เพลง")),2);
+        flex(bar,button("เปิดแอปจริง ↗",v->open(name)),2);
+        add(body,bar,-1,62);
+        try {
+            browser=new WebView(this);
+            browser.getSettings().setAllowFileAccess(false);
+            browser.getSettings().setAllowContentAccess(false);
+            browser.getSettings().setDomStorageEnabled(true);
+            browser.getSettings().setJavaScriptEnabled(true);
+            browser.setWebViewClient(new WebViewClient(){
+                @Override public void onReceivedError(WebView view,WebResourceRequest request,android.webkit.WebResourceError error) {
+                    if(request.isForMainFrame() && browser==view) message("โหลดเว็บไม่ได้ • ตรวจอินเทอร์เน็ตหรือเลือกแผงเพลง");
+                }
+                @Override public boolean shouldOverrideUrlLoading(WebView view,WebResourceRequest request) {
+                    Uri uri=request.getUrl();
+                    if("https".equals(uri.getScheme()) && host.equals(uri.getHost())) return false;
+                    if(request.isForMainFrame()) message("ลิงก์นี้ต้องเปิดผ่านแอปจริง ↗");
+                    return true;
+                }
+            });
+            flex(body,browser,1);
+            browser.loadUrl("https://"+host+(query.isEmpty()?"/":path+Uri.encode(query)));
+        } catch(RuntimeException missing) {
+            closeBrowser();
+            flex(body,text("ไม่พบ Android System WebView • เลือกแผงเพลงหรือเปิดแอปจริง",20,null),1);
+        }
     }
     void notificationAccess() {
         new AlertDialog.Builder(this).setTitle("สิทธิ์อ่านการแจ้งเตือน")
@@ -327,6 +404,7 @@ public class HomeActivity extends Activity {
         if (!launch(new Intent(Intent.ACTION_VIEW,Uri.parse(url)))) message("ไม่พบแอปที่รองรับ");
     }
     private void clear(String name) {
+        closeBrowser();
         quotaTrial.close();
         map.visible(false);
         page = name;content.removeAllViews();widgets.clear();
@@ -346,7 +424,8 @@ public class HomeActivity extends Activity {
     void mapResumeTrip() { map.resumeTrip(); }
     void voiceDirections(String query) {
         if(query.trim().isEmpty()) { fullPanel("Maps");return; }
-        map.navigate(query);
+        fullPanel("Maps");
+        map.preview(query);
     }
     void endDirections() {
         if(map.clearRoute()) { message("ล้างเส้นในคู่จอแล้ว • การนำทางภายนอกหยุดใน Google Maps");return; }
@@ -612,7 +691,7 @@ public class HomeActivity extends Activity {
         String pkg=packageFor(name);
         if(pkg==null) return;
         Intent app=getPackageManager().getLaunchIntentForPackage(pkg);
-        if(app!=null && launch(app)) return;
+        if(app!=null && external(app)) return;
         String web=pkg.endsWith(".maps")?"https://www.google.com/maps/":name.equals("Spotify")?
                 "https://open.spotify.com/":name.equals("YouTube Music")?"https://music.youtube.com/":"https://www.youtube.com/";
         choose("เปิด "+name+" ไม่ได้",new String[]{"เปิดเว็บไซต์","ติดตั้งจาก Play Store","เลือกแอปอื่น"},i -> {
@@ -655,6 +734,13 @@ public class HomeActivity extends Activity {
         grid.setOnItemClickListener((parent,cell,i,id) -> {
             if (!launch(Intent.makeMainActivity(component(list.get(i))))) message("เปิดแอปไม่ได้");
         });
+        grid.setOnItemLongClickListener((parent,cell,i,id)->{
+            new AlertDialog.Builder(this).setTitle("เปิดแอปจริงนอก Launcher?")
+                .setPositiveButton("เปิดเต็มจอ ↗",(d,which)->{
+                    if(!external(Intent.makeMainActivity(component(list.get(i))))) message("เปิดแอปไม่ได้");
+                }).setNegativeButton("ยกเลิก",null).show();
+            return true;
+        });
         flex(body,grid,1);
     }
 
@@ -669,7 +755,8 @@ public class HomeActivity extends Activity {
         if(wakeLabel!=null) wakeLabel.setText("เรียก “เฮ้ ปาเจโร่”  •  "+(voice.speech.wake()?"เปิด":"ปิด")
                 +"  •  "+voice.speech.status());
     }
-    private void settings(int tab) {
+    void settings(int tab) {
+        if(tab!=3) advancedVoice=false;
         clear("settings");
         LinearLayout tabs = column();
         tabs.setBackground(bg(0xff1a212c));tabs.setPadding(p(14),p(16),p(14),p(16));
@@ -733,11 +820,20 @@ public class HomeActivity extends Activity {
             add(body,actions,-1,64);
             levels();
         } else if (tab==3) {
-            add(body,text(voice.services(),18,null),-1,44);
             wakeLabel=button("",v->voice.speech.toggle());
             updateWakeLabel();add(body,wakeLabel,-1,64);
             add(body,new View(this),-1,10);
-            add(body,text("พูด “เฮ้ ปาเจโร่” รอเสียงติ๊ก แล้วพูด “เพลงถัดไป” • เฉพาะหน้า Launcher",18,null),-1,46);
+            add(body,text("เรียก “เฮ้ ปาเจโร่”  →  รอเสียงติ๊ก  →  พูด “เพลงถัดไป”",20,null),-1,54);
+            option(body,voice.speech.trained()?"สอนเสียงใหม่  •  รอคำปลุกในเครื่อง":"สอนเสียง 3 ครั้ง  •  ฟังต่อเนื่องในเครื่อง (ทดลอง)",v->voice.speech.train());
+            option(body,"ลองสั่งด้วยเสียง",v->voice.listen());
+            option(body,advancedVoice?"ซ่อนตัวเลือกเพิ่มเติม":"ตัวเลือกเพิ่มเติม  •  Gemini และสิทธิ์",v->{
+                advancedVoice=!advancedVoice;settings(3);
+            });
+            if(!advancedVoice) return;
+            if(voice.speech.trained()) option(body,"ลบรูปแบบเสียงและปิดการฟัง",v->new AlertDialog.Builder(this)
+                .setTitle("ลบรูปแบบเสียงที่สอนไว้?").setPositiveButton("ลบ",(d,i)->voice.speech.forget())
+                .setNegativeButton("ยกเลิก",null).show());
+            add(body,text(voice.services(),18,null),-1,44);
             option(body,"บริการรับเสียง  •  "+(prefs.getBoolean("systemSpeech",false)?"Android เริ่มต้น":"อัตโนมัติ (ในเครื่องก่อน)"),v->{
                 voice.speech.switchEngine();settings(3);
             });
@@ -751,16 +847,12 @@ public class HomeActivity extends Activity {
             add(body,result,-1,64);
             option(body,"ทดสอบการเชื่อมต่อ   •   "+Gemini.MODEL,v -> voice.test(result));
             add(body,text("ส่งคำทดสอบไป Google เมื่อกด • ใช้โควตา API",17,null),-1,42);
-            LinearLayout commands=row();
-            flex(commands,button("พูดภาษาไทย",v -> voice.listen()),1);
-            add(commands,new View(this),12,-1);
-            flex(commands,button("พิมพ์คำสั่ง",v -> voice.type()),1);
-            add(body,commands,-1,64);
-            add(body,new View(this),-1,12);
+            option(body,"พิมพ์คำสั่ง",v->voice.type());
             option(body,"นำเข้า Gemini API Key จากไฟล์",v -> voice.pickKey());
             add(body,text("ลองพูด “นำทางไปสยาม” หรือ “เปิดเพลง Bodyslam”",20,null),-1,70);
             add(body,text("บริการรู้จำเสียงอาจประมวลผลออนไลน์",18,null),-1,56);
         } else if(tab==4) {
+            option(body,"ตรวจข้อมูลเพลงจาก TQ9",v -> media.diagnostics());
             boolean auto=prefs.getBoolean(AUTO_BT,false) && btAllowed();
             option(body,"เล่นเพลง Bluetooth ต่ออัตโนมัติ   •   "+(auto?"เปิด":"ปิด"),v->{
                 if(auto) autoMusic(false);

@@ -28,7 +28,8 @@ public final class SessionAccess extends NotificationListenerService {
     static StatusBarNotification song(String pkg, MediaSession.Token token) {
         StatusBarNotification latest=null;
         for(StatusBarNotification item:music.values()) {
-            if(!pkg.equals(item.getPackageName())) continue;
+            if(pkg!=null && !pkg.equals(item.getPackageName())) continue;
+            if(pkg==null && item.getNotification().extras.getCharSequence(Notification.EXTRA_TITLE)==null) continue;
             Object other=item.getNotification().extras.get(Notification.EXTRA_MEDIA_SESSION);
             if(token!=null && other!=null && !token.equals(other)) continue;
             if(latest==null || latest.getPostTime()<item.getPostTime()) latest=item;

@@ -25,7 +25,7 @@ final class MapPanel extends MapBase {
         });
         guide.setSingleLine(false);
         guide.setMaxLines(5);
-        guide.setGravity(Gravity.CENTER);
+        guide.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
         guide.setBackground(a.bg(0xff075b48));
         guide.setPadding(a.p(18),0,a.p(18),0);
         a.flex(view,guide,1);

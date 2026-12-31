@@ -35,8 +35,11 @@ abstract class MapBase {
         a.open("Maps");
     }
 
-    void search() {
+    void search() { preview(""); }
+
+    void preview(String query) {
         EditText input=new EditText(a);
+        input.setText(query);
         input.setHint("ชื่อสถานที่หรือที่อยู่");input.setSingleLine();
         new AlertDialog.Builder(a).setTitle("เลือกปลายทางใน Google Maps").setView(input)
             .setMessage("ตรวจจุดหมายและกดเริ่มใน Google Maps เพื่อใช้เสียงและหาเส้นทางใหม่")

@@ -171,6 +171,8 @@ final class MapPanel extends MapBase implements LocationListener {
             .setNegativeButton("กลับไปดูหมุด",null).show();
     }
 
+    @Override void preview(String value) { prompt(value); }
+
     private void prompt(String value) {
         if(pending) { a.message("กำลังคำนวณเส้นทาง");return; }
         EditText input=new EditText(a);

@@ -37,6 +37,8 @@ final class MediaPanel {
     private MediaController current;
     private MediaController bluetooth;
     private CharSequence trackName;
+    private int sessionCount;
+    private boolean fromNote;
     private boolean dragging,access,started;
     private String shown;
     private StatusBarNotification lastNote;
@@ -134,10 +136,13 @@ final class MediaPanel {
     }
 
     private void showProvider(String name) {
+        showProvider(name,current==null?a.packageFor(name):current.getPackageName());
+    }
+
+    private void showProvider(String name,String pkg) {
         if(name.equals(shown)) return;
         shown=name;
         provider.setText(name+"  ▾");
-        String pkg=current==null?a.packageFor(name):current.getPackageName();
         try { providerIcon.setImageDrawable(a.getPackageManager().getApplicationIcon(pkg)); }
         catch(android.content.pm.PackageManager.NameNotFoundException missing) {
             providerIcon.setImageResource(name.equals("Spotify")?R.drawable.spotify:R.drawable.yt);
@@ -159,7 +164,22 @@ final class MediaPanel {
 
     void openInfo() {
         if(!access) a.notificationAccess();
+        else if(TextUtils.isEmpty(trackName)) diagnostics();
         else a.fullPanel("เพลง");
+    }
+
+    void diagnostics() {
+        poll();
+        StatusBarNotification note=SessionAccess.song(null,null);
+        new AlertDialog.Builder(a).setTitle("ตรวจข้อมูลเพลงจาก TQ9")
+            .setMessage("บริการอ่านการแจ้งเตือน: "+(SessionAccess.connected()?"เชื่อมต่อ":"ไม่เชื่อมต่อ")+
+                "\nเครื่องเล่นที่ Android รายงาน: "+sessionCount+
+                "\nเครื่องเล่นที่เลือก: "+(current==null?"ไม่พบ":current.getPackageName())+
+                "\nแจ้งเตือนเพลงล่าสุด: "+(note==null?"ไม่พบ":note.getPackageName())+
+                "\nชื่อเพลง: "+(TextUtils.isEmpty(trackName)?"ไม่พบ":fromNote?"จากการแจ้งเตือน":"จากเครื่องเล่น")+
+                "\n\nเลือก BT Music เป็นแหล่งเสียงบนจอรถ เปิดเพลงที่โทรศัพท์ แล้วตรวจอีกครั้ง หากระบบรถไม่ส่งข้อมูล จะอ่านชื่อเพลงจากเสียงอย่างเดียวไม่ได้")
+            .setPositiveButton("ตรวจอีกครั้ง",(d,i)->diagnostics())
+            .setNeutralButton("สิทธิ์เพลง",(d,i)->a.notificationAccess()).setNegativeButton("ปิด",null).show();
     }
 
     void resumeBluetooth() {
@@ -181,22 +201,27 @@ final class MediaPanel {
         String name=preferred;
         MediaController best=null;
         bluetooth=null;
+        sessionCount=0;
         int score=0;
         try {
             List<MediaController> sessions=manager.getActiveSessions(new ComponentName(a,SessionAccess.class));
+            sessionCount=sessions.size();
             access=true;
             for(MediaController candidate:sessions) {
                 String pkg=candidate.getPackageName();
                 String app=pkg.equals(a.packageFor("YouTube Music"))?"YouTube Music":
                         pkg.equals(a.packageFor("Spotify"))?"Spotify":pkg.equals(a.packageFor("YouTube"))?"YouTube":null;
                 PlaybackState state=candidate.getPlaybackState();
-                if(state==null) continue;
-                int mode=state.getState();
+                int mode=state==null?PlaybackState.STATE_NONE:state.getState();
                 boolean playing=mode==PlaybackState.STATE_PLAYING;
                 boolean pending=mode==PlaybackState.STATE_BUFFERING || mode==PlaybackState.STATE_CONNECTING ||
                         mode==PlaybackState.STATE_SKIPPING_TO_NEXT || mode==PlaybackState.STATE_SKIPPING_TO_PREVIOUS;
                 boolean same=current!=null && current.getSessionToken().equals(candidate.getSessionToken());
                 int rank=PlaybackPriority.rank(playing,pending,mode==PlaybackState.STATE_PAUSED,same,preferred.equals(app));
+                if(mode==PlaybackState.STATE_NONE) {
+                    MediaMetadata metadata=candidate.getMetadata();
+                    if(metadata!=null && !TextUtils.isEmpty(metadata.getDescription().getTitle())) rank=1;
+                }
                 if(rank>0 && bluetooth==null && PlaybackPriority.bluetooth(pkg)) bluetooth=candidate;
                 if(rank<=score) continue;
                 if(app==null) {
@@ -210,23 +235,38 @@ final class MediaPanel {
                 best=candidate;score=rank;name=app;
             }
         } catch(SecurityException denied) { access=false;bluetooth=null;best=null; }
+        // A dormant local player can outlive a switch to a notification-only BT receiver.
+        if(best!=null && score<8) {
+            StatusBarNotification latest=SessionAccess.song(null,null);
+            if(latest!=null && PlaybackPriority.bluetooth(latest.getPackageName()) &&
+                    !latest.getPackageName().equals(best.getPackageName()) &&
+                    a.getSystemService(AudioManager.class).isMusicActive()) best=null;
+        }
         if(best==null && !SessionAccess.connected()) access=false;
         if(current==null || best==null || !current.getSessionToken().equals(best.getSessionToken())) {
             if(current!=null) current.unregisterCallback(callback);
             current=best;
             if(current!=null) current.registerCallback(callback);
         }
-        showProvider(name);
+        if(current!=null || SessionAccess.song(null,null)==null) showProvider(name);
         update();
     }
 
     private void update() {
         if(!started) return;
         MediaMetadata data = current == null ? null : current.getMetadata();
-        StatusBarNotification note=SessionAccess.song(current==null?a.packageFor(shown):current.getPackageName(),
+        StatusBarNotification note=SessionAccess.song(current==null?null:current.getPackageName(),
                 current==null?null:current.getSessionToken());
+        if(current==null && note!=null) {
+            String pkg=note.getPackageName();
+            try {
+                android.content.pm.PackageManager pm=a.getPackageManager();
+                showProvider(pm.getApplicationLabel(pm.getApplicationInfo(pkg,0)).toString(),pkg);
+            } catch(android.content.pm.PackageManager.NameNotFoundException missing) { showProvider("สื่อระบบ",pkg); }
+        }
         Notification n=note==null?null:note.getNotification();
         CharSequence track=data==null?null:data.getDescription().getTitle();
+        if(TextUtils.isEmpty(track) && data!=null) track=data.getText(MediaMetadata.METADATA_KEY_TITLE);
         CharSequence by=data==null?null:data.getDescription().getSubtitle();
         boolean missing=TextUtils.isEmpty(track);
         boolean matches=n!=null && (missing || TextUtils.equals(track,n.extras.getCharSequence(Notification.EXTRA_TITLE)));
@@ -235,6 +275,7 @@ final class MediaPanel {
             if(TextUtils.isEmpty(by)) by=n.extras.getCharSequence(Notification.EXTRA_TEXT);
         }
         boolean permission=!access && n==null;
+        fromNote=missing && !TextUtils.isEmpty(track);
         trackName=track;
         title.setText(permission?"แตะเพื่อเปิดสิทธิ์เพลง":TextUtils.isEmpty(track)?"รอชื่อเพลงจากแอป":track);
         artist.setText(permission?"อ่านการแจ้งเตือน • Minimal CarPlay":TextUtils.isEmpty(by)?shown:by);
@@ -328,6 +369,7 @@ final class MediaPanel {
             return;
         }
         PlaybackState state=current.getPlaybackState();
+        if(state==null) { dispatch(code);return; }
         MediaController.TransportControls controls=current.getTransportControls();
         if(code==KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
             code=state!=null && state.getState()==PlaybackState.STATE_PLAYING?
