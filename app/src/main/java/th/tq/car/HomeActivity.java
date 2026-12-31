@@ -123,6 +123,7 @@ public final class HomeActivity extends Activity {
         // Old releases stored a window-only override. Never apply it to the whole device.
         if (prefs.contains("light")) prefs.edit().remove("light").apply();
         page="home";
+        if(SessionAccess.navigating() && prefs.getBoolean("mapsBanner",false)) full="split";
     }
 
     private void immersive() {
@@ -156,6 +157,8 @@ public final class HomeActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
+        if(prefs.getBoolean("mapsBanner",false)) SessionAccess.refresh();
+        if(map.consumeReturn() && (!page.equals("home") || !full.equals("split"))) fullPanel("split");
         map.visible(map.view.getParent()!=null);
         voice.speech.resume();
     }
@@ -176,7 +179,12 @@ public final class HomeActivity extends Activity {
 
         super.onDestroy();
     }
-    @Override protected void onNewIntent(Intent intent) { super.onNewIntent(intent); home(); }
+    @Override protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        if(map.consumeReturn() || (SessionAccess.navigating() && prefs.getBoolean("mapsBanner",false)))
+            fullPanel("split");
+        else home();
+    }
     @Override public void onBackPressed() {
         if (!page.equals("home") || !full.isEmpty()) home();
         else if (!isTaskRoot() || !getIntent().hasCategory(Intent.CATEGORY_HOME)) moveTaskToBack(true);
@@ -291,7 +299,7 @@ public final class HomeActivity extends Activity {
     }
     void endDirections() {
         if(map.clearRoute()) { message("ล้างเส้นในคู่จอแล้ว • การนำทางภายนอกหยุดใน Google Maps");return; }
-        message("กดหยุดนำทางใน Google Maps");open("Maps");
+        message("กดหยุดนำทางใน Google Maps");map.resumeTrip();
     }
     String musicName() {
         if (prefs.contains("musicProvider")) return prefs.getString("musicProvider","Spotify");
@@ -315,6 +323,8 @@ public final class HomeActivity extends Activity {
         map.tick();
     }
     private View panel(String name) {
+        if(name.equals("Maps") && SessionAccess.navigating() && prefs.getBoolean("mapsBanner",false))
+            return map.view;
         if(name.equals("Maps") || name.equals("เพลง")) {
             View widget=widgets.view(name);
             if(widget!=null) return widget;

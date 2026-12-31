@@ -15,11 +15,12 @@ final class MapPanel extends MapBase {
         view.setBackground(a.bg(0xff14292d));
         LinearLayout top=a.row();
         a.flex(top,a.text("Google Maps  ▾",25,v->a.widgets.choose("Maps")),1);
-        a.add(top,a.button("ค้นหา",v->search()),120,58);
+        a.add(top,a.button("นำทาง ↗",v->search()),140,58);
         a.add(top,a.image(R.drawable.expand,"ขยาย",v->a.expand("Maps")),64,58);
         a.add(view,top,-1,72);
         guide=a.text("",28,v->{
-            if(a.updates.hasMapsBundle) a.updates.unlockMaps();
+            if(SessionAccess.navigating()) resumeTrip();
+            else if(a.updates.hasMapsBundle) a.updates.unlockMaps();
             else search();
         });
         guide.setSingleLine(false);
@@ -32,7 +33,7 @@ final class MapPanel extends MapBase {
         status.setSingleLine(false);
         status.setMaxLines(2);
         a.add(view,status,-1,86);
-        a.add(view,a.button("เปิด Google Maps ↗",v->start("")),-1,76);
+        a.add(view,a.button("เปิด Google Maps ↗",v->resumeTrip()),-1,76);
     }
 
     void tick() {

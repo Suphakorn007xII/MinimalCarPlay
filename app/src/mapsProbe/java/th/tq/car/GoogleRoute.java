@@ -26,6 +26,7 @@ final class GoogleRoute {
     }
 
     final String destination;
+    final String navigationTarget;
     final List<LatLng> points=new ArrayList<>();
     final String summary;
 
@@ -37,6 +38,10 @@ final class GoogleRoute {
             points.add(new LatLng(pair.getDouble(1),pair.getDouble(0)));
         }
         if(points.size()<2) throw new Problem("ไม่พบเส้นทางขับรถ ลองเลือกจุดอื่น");
+        // A pinned destination may differ from the final point snapped to a drivable road.
+        TripTarget target=new TripTarget(destination);
+        LatLng end=points.get(points.size()-1);
+        navigationTarget=target.coordinates?target.label:String.format(Locale.US,"%.6f,%.6f",end.latitude,end.longitude);
         int meters=route.getInt("distanceMeters");
         long minutes=Math.max(1,Math.round(Double.parseDouble(route.getString("duration").replace("s",""))/60));
         summary=(meters<1000?meters+" ม.":String.format(Locale.US,"%.1f กม.",meters/1000.0))
@@ -49,12 +54,10 @@ final class GoogleRoute {
     }
 
     private static JSONObject target(String input) throws Exception {
-        if(!input.matches("[-+]?\\d+(\\.\\d+)?\\s*,\\s*[-+]?\\d+(\\.\\d+)?"))
-            return new JSONObject().put("address",input);
-        String[] pair=input.split(",");
-        double lat=Double.parseDouble(pair[0]),lng=Double.parseDouble(pair[1]);
-        if(Math.abs(lat)>90 || Math.abs(lng)>180) throw new Problem("พิกัดอยู่นอกช่วงที่ใช้ได้");
-        return point(lat,lng);
+        TripTarget target=new TripTarget(input);
+        if(!target.coordinates) return new JSONObject().put("address",target.label);
+        String[] pair=target.label.split(",");
+        return point(Double.parseDouble(pair[0]),Double.parseDouble(pair[1]));
     }
 
     private static int period() {

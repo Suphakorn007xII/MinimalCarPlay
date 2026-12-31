@@ -43,6 +43,8 @@ final class MapPanel extends MapBase implements LocationListener {
     private long loadingSince;
     private String failure;
     private final TextView cameraButton,routeButton,summary,credit;
+    private final LinearLayout preview;
+    private final TextView begin;
     private final SpeedCameras cameras=new SpeedCameras();
     private GoogleRoute route;
     private Polyline line,outline;
@@ -65,26 +67,44 @@ final class MapPanel extends MapBase implements LocationListener {
         a.add(bar,traffic,116,60);
         cameraButton=a.text("",18,v->cameraMenu());
         a.add(bar,cameraButton,88,54);
-        routeButton=a.button("เส้นทาง",v->search());
+        routeButton=a.button("นำทาง",v->search());
         a.add(bar,routeButton,126,54);
         a.add(bar,a.image(R.drawable.expand,"ขยายแผนที่",v->a.expand("Maps")),64,60);
         a.add(view,bar,-1,64);
-        banner=a.text("",22,v->a.open("Maps"));
+        banner=a.text("",22,v->resumeTrip());
         banner.setBackground(a.bg(0xff00634f));
         banner.setSingleLine(false);
-        banner.setMaxLines(2);
+        banner.setMaxLines(3);
         banner.setVisibility(android.view.View.GONE);
-        a.add(view,banner,-1,74);
-        summary=a.text("",20,v->search());
-        summary.setBackground(a.bg(0xff144c99));
-        summary.setVisibility(View.GONE);
-        a.add(view,summary,-1,52);
+        a.add(view,banner,-1,94);
+        preview=a.row();
+        preview.setBackground(a.bg(0xff144c99));
+        summary=a.text("",19,v->search());
+        summary.setSingleLine(false);
+        summary.setMaxLines(2);
+        a.flex(preview,summary,1);
+        begin=a.button("เริ่มขับ ↗",v->{
+            if(route!=null && !pending) confirmTrip();
+        });
+        begin.setBackground(a.bg(0xff00634f));
+        a.add(preview,begin,146,58);
+        preview.setVisibility(View.GONE);
+        a.add(view,preview,-1,68);
         LinearLayout bottom=a.row();
         status=a.text("",18,v->recenter());
         status.setSingleLine(false);
         status.setMaxLines(2);
         a.flex(bottom,status,1);
         follow=a.button("ตำแหน่งรถ",v->recenter());
+        follow.setOnLongClickListener(v->{
+            boolean rotate=!a.prefs.getBoolean("headingUp",false);
+            a.prefs.edit().putBoolean("headingUp",rotate).apply();
+            a.message(rotate?"หันตามรถเมื่อ GPS ระบุทิศทางได้":"ทิศเหนืออยู่ด้านบน");
+            following=true;
+            if(!rotate && map!=null) map.moveCamera(CameraUpdateFactory.newCameraPosition(
+                    CameraPosition.builder(map.getCameraPosition()).bearing(0).build()));
+            move();return true;
+        });
         a.add(bottom,follow,158,56);
         a.add(view,bottom,-1,64);
         credit=a.text("© OpenStreetMap contributors • ตำแหน่งกล้อง (ODbL)",15,
@@ -119,6 +139,10 @@ final class MapPanel extends MapBase implements LocationListener {
                 .setMessage("ยกเลิกการแสดงผลได้ แต่คำขอที่ส่งแล้วอาจยังถูกนับ")
                 .setPositiveButton("ยกเลิกคำขอ",(d,i)->{ generation++;pending=false;refreshRoute(); })
                 .setNegativeButton("รอ",null).show();
+        } else if(route==null && SessionAccess.navigating()) {
+            a.choose("กำลังนำทางด้วย Google Maps",new String[]{"กลับไปดูเส้นทางสด ↗","เลือกจุดหมายใหม่"},i->{
+                if(i==0) resumeTrip();else prompt("");
+            });
         } else if(route==null) prompt("");
         else a.choose(route.destination+" • "+route.summary,
                 new String[]{"ดูทั้งเส้นทาง","ติดตามรถ","คำนวณใหม่จากตำแหน่งรถ","เปลี่ยนจุดหมาย","นำทางด้วย Google Maps ↗","ล้างเส้นทาง"},i->{
@@ -126,9 +150,9 @@ final class MapPanel extends MapBase implements LocationListener {
             switch(i) {
                 case 0: overview();break;
                 case 1: recenter();break;
-                case 2: prompt(route.destination);break;
+                case 2: prompt(endpoint());break;
                 case 3: prompt("");break;
-                case 4: external(endpoint());break;
+                case 4: confirmTrip();break;
                 case 5: clearRoute();break;
             }
         });
@@ -138,10 +162,17 @@ final class MapPanel extends MapBase implements LocationListener {
         return String.format(Locale.US,"%.6f,%.6f",point.latitude,point.longitude);
     }
 
-    private String endpoint() { return coordinates(route.points.get(route.points.size()-1)); }
-    private void external(String value) { super.start(value); }
+    private String endpoint() { return route.navigationTarget; }
+    private void confirmTrip() {
+        String point=endpoint();
+        new AlertDialog.Builder(a).setTitle("เริ่มขับด้วย Google Maps")
+            .setMessage(route.destination+"\n"+point+"\n\nตรวจหมุดปลายทางก่อนออกเดินทาง Google Maps จะคำนวณเส้นสดจากตำแหน่งปัจจุบัน บอกเลี้ยวและหาเส้นทางใหม่ เส้นตัวอย่างจะถูกล้าง")
+            .setPositiveButton("เริ่มนำทาง ↗",(d,i)->navigate(point))
+            .setNegativeButton("กลับไปดูหมุด",null).show();
+    }
+
     @Override void start(String value) {
-        if(view.getParent()==null) { external(value);return; }
+        if(view.getParent()==null) { super.start(value);return; }
         prompt(value);
     }
 
@@ -153,20 +184,23 @@ final class MapPanel extends MapBase implements LocationListener {
         input.setText(value);
         int used=GoogleRoute.used(a.prefs);
         String warning=used>=NavigationQuota.SECOND?"ใกล้หยุดรับคำขอ • ":used>=NavigationQuota.FIRST?"ใกล้ถึงขีดจำกัด • ":"";
-        new AlertDialog.Builder(a).setTitle("เส้นทางขับรถ • Google Routes")
-            .setMessage("กดค้างบนแผนที่เพื่อปักหมุดได้ • คำนวณจะส่งพิกัดรถและปลายทางให้ Google หนึ่งครั้ง อาจมีค่าใช้จ่าย\n"
-                    +warning+"เครื่องนี้เดือนนี้ "+used+" / "+NavigationQuota.STOP+" คำขอ")
-            .setView(input)
-            .setPositiveButton("คำนวณ",(d,i)->request(input.getText().toString().trim()))
-            .setNeutralButton("Google Maps ↗",(d,i)->external(input.getText().toString().trim()))
-            .setNegativeButton("ยกเลิก",null).show();
+        boolean live=SessionAccess.navigating();
+        AlertDialog.Builder dialog=new AlertDialog.Builder(a).setTitle("ไปที่ไหน • ขับรถ")
+            .setMessage("นำทาง ↗ ใช้ Google Maps บอกเลี้ยวและหาเส้นทางใหม่ ตรวจปลายทางแล้วกดเริ่มใน Maps\n"
+                    +(live?"หยุดทริปเดิมก่อนดูเส้นตัวอย่าง": "ดูตัวอย่างส่งพิกัดและจุดหมายไป Routes API อาจมีค่าใช้จ่าย\n"
+                    +warning+"เดือนนี้บนเครื่อง "+used+" / "+NavigationQuota.STOP+" คำขอ"))
+            .setView(input).setPositiveButton("นำทาง ↗",(d,i)->navigate(input.getText().toString()))
+            .setNegativeButton("ยกเลิก",null);
+        if(!live) dialog.setNeutralButton("ดูตัวอย่าง",(d,i)->request(input.getText().toString().trim()));
+        dialog.show();
     }
 
     private void request(String value) {
         if(pending) return;
-        if(value.isEmpty()) { a.message("กรุณาระบุจุดหมาย");return; }
-        if(!active || map==null || !allowed() || !fresh() || fix.getAccuracy()>150) {
-            problem(value,"รอแผนที่และ GPS ที่แม่นยำภายใน 150 ม. แล้วลองอีกครั้ง");return;
+        try { new TripTarget(value); }
+        catch(IllegalArgumentException invalid) { a.message("ตรวจชื่อหรือพิกัดจุดหมาย");return; }
+        if(!active || map==null || !allowed() || !fresh() || fix.getAccuracy()>50) {
+            problem(value,"รอแผนที่และ GPS ที่แม่นยำภายใน 50 ม. หรือใช้ Google Maps โดยตรง");return;
         }
         LatLng from=new LatLng(fix.getLatitude(),fix.getLongitude());
         int id=++generation;
@@ -201,14 +235,15 @@ final class MapPanel extends MapBase implements LocationListener {
     private void problem(String value,String reason) {
         new AlertDialog.Builder(a).setTitle("ยังไม่ได้เส้นทาง").setMessage(reason)
             .setPositiveButton("แก้จุดหมาย",(d,i)->prompt(value))
-            .setNeutralButton("Google Maps ↗",(d,i)->external(value))
+            .setNeutralButton("นำทาง ↗",(d,i)->navigate(value))
             .setNegativeButton("ปิด",null).show();
     }
 
     private void refreshRoute() {
-        routeButton.setText(pending?"ยกเลิก":route==null?"เส้นทาง":"จัดการ");
-        summary.setVisibility(pending || route!=null?View.VISIBLE:View.GONE);
-        summary.setText(pending?"กำลังคำนวณ…":route==null?"":"ทั้งเส้น • "+route.summary+"  |  "+route.destination);
+        routeButton.setText(pending?"ยกเลิก":route==null?"นำทาง":"จัดการ");
+        preview.setVisibility(pending || route!=null?View.VISIBLE:View.GONE);
+        begin.setVisibility(pending?View.GONE:View.VISIBLE);
+        summary.setText(pending?"กำลังคำนวณ…":route==null?"":"ตัวอย่าง • "+route.summary+"\n"+route.destination);
     }
 
     private void removeLine() {
@@ -243,7 +278,7 @@ final class MapPanel extends MapBase implements LocationListener {
         LatLngBounds.Builder bounds=new LatLngBounds.Builder();
         for(LatLng point:route.points) bounds.include(point);
         if(fresh()) bounds.include(new LatLng(fix.getLatitude(),fix.getLongitude()));
-        int w=surface.getWidth(),h=surface.getHeight()-a.p(52);
+        int w=surface.getWidth(),h=surface.getHeight()-a.p(68);
         if(w>0 && h>0) map.animateCamera(CameraUpdateFactory.newLatLngBounds(bounds.build(),w,h,
                 Math.min(a.p(60),Math.min(w,h)/4)));
         tick();
@@ -394,10 +429,17 @@ final class MapPanel extends MapBase implements LocationListener {
     private void move() {
         if(!active || !following || map==null || !fresh()) return;
         LatLng point=new LatLng(fix.getLatitude(),fix.getLongitude());
+        CameraPosition current=map.getCameraPosition();
+        CameraPosition.Builder camera=CameraPosition.builder(current).target(point);
+        if(a.prefs.getBoolean("headingUp",false) && fix.hasBearing() && fix.hasSpeed()
+                && fix.getSpeed()>=3 && fix.getAccuracy()<=30
+                && (!fix.hasBearingAccuracy() || fix.getBearingAccuracyDegrees()<=30))
+            camera.bearing(fix.getBearing());
         if(!centered) {
-            map.moveCamera(CameraUpdateFactory.newLatLngZoom(point,FixPolicy.initialZoom(fix.getAccuracy())));
+            camera.zoom(FixPolicy.initialZoom(fix.getAccuracy()));
+            map.moveCamera(CameraUpdateFactory.newCameraPosition(camera.build()));
             centered=true;
-        } else map.animateCamera(CameraUpdateFactory.newLatLng(point),650,null);
+        } else map.animateCamera(CameraUpdateFactory.newCameraPosition(camera.build()),650,null);
     }
 
     private boolean timedOut() {
@@ -436,8 +478,10 @@ final class MapPanel extends MapBase implements LocationListener {
             locationLayer(false);
         }
         String line=a.prefs.getBoolean("mapsBanner",false)?SessionAccess.instruction:null;
+        // The external navigator may have rerouted. Never pair its next turn with our old preview.
+        if(line!=null && (pending || route!=null)) clearRoute();
         banner.setVisibility(line==null?android.view.View.GONE:android.view.View.VISIBLE);
-        if(line!=null) banner.setText(line);
+        if(line!=null) banner.setText("Maps ↗  "+line);
         String label,action="ตำแหน่งรถ";
         if(failure!=null || timedOut()) {
             label=failure!=null?failure:"แผนที่ยังไม่โหลด • ตรวจเน็ต คีย์ Maps SDK และ Billing";
@@ -450,7 +494,8 @@ final class MapPanel extends MapBase implements LocationListener {
             action=fine()?"ตั้งค่า GPS":"เปิดสิทธิ์";
         } else if(!fresh()) label="รอสัญญาณตำแหน่งรถ…";
         else if(!loaded) label="ได้รับตำแหน่งแล้ว • กำลังโหลดแผนที่…";
-        else label=(following?"ติดตามรถ":"เลื่อนแผนที่เอง")+"  •  ±"+Math.round(fix.getAccuracy())+" ม.";
+        else label=(fix.hasSpeed() && fix.getAccuracy()<=30?Math.round(fix.getSpeed()*3.6)+" กม./ชม. • ":"")
+                +(following?"ตามรถ":"เลื่อนเอง")+" • ±"+Math.round(fix.getAccuracy())+" ม.";
         String nearby=camerasOn()?cameras.nearby(fix):"";
         status.setText(nearby.isEmpty()?label:label+"\n"+nearby);
         follow.setText(action);
