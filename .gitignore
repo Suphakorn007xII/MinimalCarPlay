@@ -11,6 +11,7 @@ key copy*.txt
 map.txt
 map copy*.txt
 gemini.txt
+maps-unlock*.txt
 .gradle/
 local.properties
 .idea/

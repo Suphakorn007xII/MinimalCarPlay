@@ -1,4 +1,4 @@
-param([switch]$PrivateTest)
+param([switch]$PrivateTest,[switch]$MapsBundle)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 $env:JAVA_HOME = (Get-Item '.tools/java/jdk-*' | Select-Object -First 1).FullName
@@ -32,6 +32,18 @@ Run "$java/javac.exe" -encoding UTF-8 -source 8 -target 8 -bootclasspath "$sdk;$
 Run "$java/jar.exe" cf "$work/code.jar" -C "$work/classes" .
 Run "$java/java.exe" -cp "$tools/lib/d8.jar" com.android.tools.r8.D8 --min-api 26 --lib $sdk --output $work "$work/code.jar"
 Run "$java/jar.exe" uf "$work/base.apk" -C $work classes.dex
+if ($MapsBundle) {
+    if ($PrivateTest) { throw 'Do not mix private test credentials with a distribution bundle.' }
+    $payload = "$out/private/maps-probe/outputs/apk/debug/app-debug.apk"
+    Run "$java/java.exe" -jar "$tools/lib/apksigner.jar" verify $payload
+    $info = & "$tools/aapt2.exe" dump badging $payload | Select-Object -First 1
+    if (!$info.Contains("name='th.tq.car' versionCode='$([int]$versionCode+1)' versionName='$versionName'")) {
+        throw 'Rebuild the matching private Maps edition first.'
+    }
+    New-Item -ItemType Directory -Force "$work/assets" | Out-Null
+    Run python "$PSScriptRoot/bundle_maps.py" "$payload" "$work/assets/maps.enc"
+    Run "$java/jar.exe" uf "$work/base.apk" -C $work assets/maps.enc
+}
 Run "$tools/zipalign.exe" 4 "$work/base.apk" "$work/aligned.apk"
 $key = "$PSScriptRoot/.tools/debug.keystore"
 if (!(Test-Path $key)) {

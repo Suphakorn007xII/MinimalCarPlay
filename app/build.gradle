@@ -8,8 +8,8 @@ android {
         applicationId 'th.tq.car'
         minSdk 26
         targetSdk 33
-        versionCode 8
-        versionName '0.8.0'
+        versionCode 90
+        versionName '0.9.0'
     }
 }
 
@@ -24,6 +24,8 @@ if (project.hasProperty('mapsProbe')) {
     if (keys.size() != 1) throw new GradleException('Expected one GOOGLE_MAPS_API_KEY in .env')
     layout.buildDirectory.set(rootProject.layout.buildDirectory.dir('private/maps-probe'))
     android {
+        // The public installer and the unlocked Maps edition are consecutive updates.
+        defaultConfig.versionCode = 91
         buildToolsVersion '35.0.0'
         sourceSets.debug {
             java.srcDir 'src/mapsProbe/java'

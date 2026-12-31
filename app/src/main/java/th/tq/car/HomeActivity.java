@@ -55,7 +55,7 @@ public final class HomeActivity extends Activity {
     MediaPanel media;
     SharedPreferences prefs;
     private Voice voice;
-    private Updates updates;
+    Updates updates;
     private boolean resumed;
     private String full = "", page = "";
     private Toast toast;
@@ -195,6 +195,10 @@ public final class HomeActivity extends Activity {
         }
         widgets.result(request,result);
         if (request == Updates.PERMISSION) updates.permissionResult();
+        if (request == Updates.MAPS_PERMISSION && getPackageManager().canRequestPackageInstalls())
+            updates.unlockMaps();
+        if (request == Updates.UNLOCK && result == RESULT_OK && data != null && data.getData()!=null)
+            updates.unlockFile(data.getData());
         if (request == Voice.IMPORT && result == RESULT_OK && data != null && data.getData()!=null)
             voice.importKey(data.getData(), () -> settings(3));
     }
@@ -692,6 +696,9 @@ public final class HomeActivity extends Activity {
             quotaTrial.show(body);
         } else {
             add(body,text("Minimal CarPlay   •   v"+updates.version,24,null),-1,74);
+            if(updates.hasMapsBundle)
+                option(body,"ติดตั้ง Google Maps สด • ปลดล็อก",v->updates.unlockMaps());
+            if(MapPanel.LIVE) option(body,"Google Maps สด • เปิดคู่จอ",v->fullPanel("split"));
             option(body,"ตรวจสอบเวอร์ชันใหม่",v -> updates.check());
             option(body,"ดู GitHub Releases",v -> url(Updates.RELEASES));
             add(body,text("อัปเดตเมื่อจอดรถเท่านั้น • Android จะขอให้ยืนยันก่อนติดตั้ง",18,null),-1,62);

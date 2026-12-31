@@ -18,7 +18,10 @@ final class MapPanel extends MapBase {
         a.add(top,a.button("ค้นหา",v->search()),120,58);
         a.add(top,a.image(R.drawable.expand,"ขยาย",v->a.expand("Maps")),64,58);
         a.add(view,top,-1,72);
-        guide=a.text("",32,v->search());
+        guide=a.text("",28,v->{
+            if(a.updates.hasMapsBundle) a.updates.unlockMaps();
+            else search();
+        });
         guide.setSingleLine(false);
         guide.setMaxLines(5);
         guide.setGravity(Gravity.CENTER);
@@ -36,7 +39,8 @@ final class MapPanel extends MapBase {
         if(view.getParent()==null) return;
         boolean enabled=a.prefs.getBoolean("mapsBanner",false);
         String line=enabled?SessionAccess.instruction:null;
-        guide.setText(line==null?"รุ่น Public • ไม่มีแผนที่สด\nเปิดนำทางในแอป Google Maps":line);
+        guide.setText(line!=null?line:a.updates.hasMapsBundle?"แตะเพื่อติดตั้ง Google Maps สด\nใช้รหัสหรือไฟล์ maps-unlock.txt":
+                "รุ่น Public • ไม่มีแผนที่สด\nเปิดนำทางในแอป Google Maps");
         status.setText(!enabled?"แตะเพื่อแสดงคำเลี้ยวจาก Google Maps":!SessionAccess.connected()?
                 "แตะเพื่ออนุญาตอ่านการแจ้งเตือน":line==null?"รอข้อมูลนำทางจาก Google Maps":"กำลังนำทาง • Google Maps");
     }
