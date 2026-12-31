@@ -8,12 +8,13 @@ android {
         applicationId 'th.tq.car'
         minSdk 26
         targetSdk 33
-        versionCode 7
-        versionName '0.7.0'
+        versionCode 8
+        versionName '0.8.0'
     }
 }
 
-// Only the explicit local probe build includes Maps and its Android-restricted key.
+// Only the explicit private build includes Maps and its Android-restricted key.
+android.sourceSets.release.java.srcDir 'src/noMaps/java'
 if (project.hasProperty('mapsProbe')) {
     def envFile = rootProject.file('.env')
     def keys = envFile.readLines('UTF-8').collect { line ->
@@ -37,4 +38,6 @@ if (project.hasProperty('mapsProbe')) {
     dependencies {
         debugImplementation 'com.google.android.gms:play-services-maps:19.2.0'
     }
+} else {
+    android.sourceSets.debug.java.srcDir 'src/noMaps/java'
 }

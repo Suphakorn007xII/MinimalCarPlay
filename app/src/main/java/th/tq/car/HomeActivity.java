@@ -115,6 +115,9 @@ public final class HomeActivity extends Activity {
         dashboard=new Dashboard(this);
         media = new MediaPanel(this);
         map = new MapPanel(this);
+        if(MapPanel.LIVE && !prefs.getBoolean("liveMapDefault",false)) {
+            prefs.edit().putBoolean("native."+packageFor("Maps"),true).putBoolean("liveMapDefault",true).apply();
+        }
         setContentView(root);
         drawDock();
         // Old releases stored a window-only override. Never apply it to the whole device.
@@ -153,15 +156,22 @@ public final class HomeActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
+        map.visible(map.view.getParent()!=null);
         voice.speech.resume();
     }
     @Override protected void onPause() {
         quotaTrial.close();
         resumed = false;
+        map.visible(false);
         voice.speech.pause();
         super.onPause();
     }
+    @Override public void onLowMemory() {
+        super.onLowMemory();
+        if(map!=null) map.lowMemory();
+    }
     @Override protected void onDestroy() {
+        map.destroy();
         updates.close();
 
         super.onDestroy();
@@ -174,7 +184,8 @@ public final class HomeActivity extends Activity {
     @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(request,permissions,results);
 
-        voice.speech.result(request);
+        if(request==MapBase.LOCATION_REQUEST) map.permissionResult();
+        else voice.speech.result(request);
     }
     @Override protected void onActivityResult(int request,int result,Intent data) {
         super.onActivityResult(request,result,data);
@@ -254,6 +265,7 @@ public final class HomeActivity extends Activity {
     }
     private void clear(String name) {
         quotaTrial.close();
+        map.visible(false);
         page = name;content.removeAllViews();widgets.clear();
         int selected=!name.equals("home")?-1:full.isEmpty()?0:full.equals("split") || full.equals("Maps")?2:1;
         for(int i=0;i<tabs.length;i++) {
@@ -292,6 +304,7 @@ public final class HomeActivity extends Activity {
             View widget=full.equals("เพลง")?widgets.fullView():null;
             flex(content,widget==null?panel(full):widget,1);
         }
+        map.visible(resumed && map.view.getParent()!=null);
         map.tick();
     }
     private View panel(String name) {

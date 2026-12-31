@@ -27,7 +27,7 @@ $gradle = Get-Content "$PSScriptRoot/app/build.gradle" -Raw
 $versionCode = [regex]::Match($gradle, 'versionCode\s+(\d+)').Groups[1].Value
 $versionName = [regex]::Match($gradle, "versionName\s+'([^']+)'").Groups[1].Value
 Run "$tools/aapt2.exe" link -o "$work/base.apk" -I $sdk --manifest "$work/AndroidManifest.xml" --min-sdk-version 26 --target-sdk-version 33 --version-code $versionCode --version-name $versionName --java "$work/gen" "$work/app.zip"
-$sources = (Get-ChildItem "$src/java","$work/gen" -Recurse -Filter *.java).FullName
+$sources = (Get-ChildItem "$src/java","$src/../noMaps/java","$work/gen" -Recurse -Filter *.java).FullName
 Run "$java/javac.exe" -encoding UTF-8 -source 8 -target 8 -bootclasspath "$sdk;$tools/core-lambda-stubs.jar" -d "$work/classes" @sources
 Run "$java/jar.exe" cf "$work/code.jar" -C "$work/classes" .
 Run "$java/java.exe" -cp "$tools/lib/d8.jar" com.android.tools.r8.D8 --min-api 26 --lib $sdk --output $work "$work/code.jar"

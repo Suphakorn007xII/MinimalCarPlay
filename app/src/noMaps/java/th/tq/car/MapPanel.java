@@ -1,21 +1,16 @@
 package th.tq.car;
 
 import android.app.AlertDialog;
-import android.content.Intent;
-import android.net.Uri;
 import android.view.Gravity;
-import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-final class MapPanel {
-    final LinearLayout view;
-    private final HomeActivity a;
+final class MapPanel extends MapBase {
+    static final boolean LIVE=false;
     private final TextView guide, status;
 
     MapPanel(HomeActivity host) {
-        a=host;
-        view=a.column();
+        super(host);
         view.setPadding(a.p(20),a.p(12),a.p(20),a.p(16));
         view.setBackground(a.bg(0xff14292d));
         LinearLayout top=a.row();
@@ -41,7 +36,7 @@ final class MapPanel {
         if(view.getParent()==null) return;
         boolean enabled=a.prefs.getBoolean("mapsBanner",false);
         String line=enabled?SessionAccess.instruction:null;
-        guide.setText(line==null?"Google Maps":line);
+        guide.setText(line==null?"รุ่น Public • ไม่มีแผนที่สด\nเปิดนำทางในแอป Google Maps":line);
         status.setText(!enabled?"แตะเพื่อแสดงคำเลี้ยวจาก Google Maps":!SessionAccess.connected()?
                 "แตะเพื่ออนุญาตอ่านการแจ้งเตือน":line==null?"รอข้อมูลนำทางจาก Google Maps":"กำลังนำทาง • Google Maps");
     }
@@ -61,17 +56,4 @@ final class MapPanel {
             }).setNegativeButton("ยกเลิก",null).show();
     }
 
-    private void search() {
-        EditText input=new EditText(a);
-        input.setHint("ชื่อสถานที่หรือที่อยู่");input.setSingleLine();
-        new AlertDialog.Builder(a).setTitle("นำทางด้วย Google Maps").setView(input)
-            .setPositiveButton("นำทาง",(d,i)->start(input.getText().toString().trim()))
-            .setNegativeButton("ยกเลิก",null).show();
-    }
-
-    void start(String query) {
-        if(query.isEmpty()) { a.open("Maps");return; }
-        Intent route=new Intent(Intent.ACTION_VIEW,Uri.parse("google.navigation:q="+Uri.encode(query)+"&mode=d"));
-        if(!a.launch(route.setPackage(a.packageFor("Maps")))) a.message("เปิด Google Maps ไม่ได้");
-    }
 }
