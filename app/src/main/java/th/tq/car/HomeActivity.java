@@ -32,6 +32,7 @@ public final class HomeActivity extends Activity {
     private static final int[] ICONS = {R.drawable.auto,R.drawable.home,R.drawable.grid,R.drawable.camera};
     private final TextView[] tabs=new TextView[3];
     Dashboard dashboard;
+    Maintenance maintenance;
     private static final String[] TABS = {"หน้าจอหลัก","เมนูลัด","เสียงและแสง","ผู้ช่วยเสียง","ระบบรถ","อัปเดต","ทดลองโควตา"};
     private final QuotaTrial quotaTrial=new QuotaTrial(this);
     private final Handler handler = new Handler();
@@ -39,6 +40,7 @@ public final class HomeActivity extends Activity {
         @Override public void run() {
             if (media.view.isShown() || dashboard.view.isShown()) media.poll();
             map.tick();
+            maintenance.checkDay();
             levels();
             handler.postDelayed(this, 1000);
         }
@@ -112,6 +114,7 @@ public final class HomeActivity extends Activity {
         dock = row();
         dock.setPadding(p(20),0,p(20),0);
         flex(root,dock,20);
+        maintenance=new Maintenance(this);
         dashboard=new Dashboard(this);
         media = new MediaPanel(this);
         map = new MapPanel(this);
@@ -123,6 +126,7 @@ public final class HomeActivity extends Activity {
         // Old releases stored a window-only override. Never apply it to the whole device.
         if (prefs.contains("light")) prefs.edit().remove("light").apply();
         page="home";
+        if(MaintenanceJob.ACTION.equals(getIntent().getAction())) openMaintenance();
         if(SessionAccess.navigating() && prefs.getBoolean("mapsBanner",false)) full="split";
     }
 
@@ -157,6 +161,7 @@ public final class HomeActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
+        maintenance.refresh();
         if(prefs.getBoolean("mapsBanner",false)) SessionAccess.refresh();
         if(map.consumeReturn() && (!page.equals("home") || !full.equals("split"))) fullPanel("split");
         map.visible(map.view.getParent()!=null);
@@ -181,7 +186,8 @@ public final class HomeActivity extends Activity {
     }
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        if(map.consumeReturn() || (SessionAccess.navigating() && prefs.getBoolean("mapsBanner",false)))
+        if(MaintenanceJob.ACTION.equals(intent.getAction())) { map.consumeReturn();maintenance.openList(); }
+        else if(map.consumeReturn() || (SessionAccess.navigating() && prefs.getBoolean("mapsBanner",false)))
             fullPanel("split");
         else home();
     }
@@ -192,7 +198,8 @@ public final class HomeActivity extends Activity {
     @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(request,permissions,results);
 
-        if(request==MapBase.LOCATION_REQUEST) map.permissionResult();
+        if(request==Maintenance.PERMISSION) maintenance.permissionResult();
+        else if(request==MapBase.LOCATION_REQUEST) map.permissionResult();
         else voice.speech.result(request);
     }
     @Override protected void onActivityResult(int request,int result,Intent data) {
@@ -291,6 +298,10 @@ public final class HomeActivity extends Activity {
         volumeTitle=lightTitle=lightAccess=null;
     }
     void home() { full = ""; drawPanels(); }
+    void openMaintenance() {
+        clear("maintenance");
+        maintenance.show(content);
+    }
     void fullPanel(String name) { full = name;drawPanels(); }
     void expand(String name) { fullPanel(full.equals(name)?"split":name); }
     void mapResumeTrip() { map.resumeTrip(); }
@@ -609,6 +620,7 @@ public final class HomeActivity extends Activity {
         flex(content,scroll,1);
         add(body,text("ตั้งค่า   /   "+TABS[tab],26,null),-1,76);
         if (tab==0) {
+            option(body,"Maintenance  •  บันทึกและเตือนซ่อมบำรุง",v->maintenance.openList());
             option(body,"ภาพพื้นหลังหน้าแรก",v->dashboard.wallpaperMenu());
             option(body,"หน้าสื่อ • เพลงหรือวิดเจ็ตเต็มพื้นที่",v->widgets.chooseFull());
             for(int i=4;i<8;i++) {

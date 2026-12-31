@@ -36,6 +36,9 @@ final class Dashboard {
         shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
                 new int[]{0x11041525,0,0x98041629}));
         view.addView(shade,-1,-1);
+        FrameLayout.LayoutParams badge=new FrameLayout.LayoutParams(-2,a.p(64),Gravity.TOP|Gravity.END);
+        badge.setMargins(0,a.p(18),a.p(24),0);
+        view.addView(a.maintenance.badge,badge);
         LinearLayout bottom=a.row();
         bottom.setPadding(a.p(24),0,a.p(24),a.p(20));
         view.addView(bottom,new FrameLayout.LayoutParams(-1,a.p(138),Gravity.BOTTOM));
