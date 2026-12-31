@@ -1,0 +1,675 @@
+<!doctype html>
+<html lang="th">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TQ9 • Car Launcher</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--line:#31363e;--dim:#acb4c0;--blue:#69caff}
+body{margin:0;background:#07090c;color:#f7f9ff;font-family:"Segoe UI",Tahoma,sans-serif;overflow:hidden}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;padding:0;display:inline-flex;align-items:center;justify-content:center;gap:.5em;border-radius:1em;touch-action:manipulation}
+button:hover{background-color:#ffffff12}
+button:active{transform:scale(.95)}
+svg{width:1.65em;height:1.65em;fill:none;stroke:currentColor;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#screen{height:100vh;height:100dvh;font-size:min(1.35vw,2.15vh);background:linear-gradient(120deg,#15191f,#090c11 56%);display:grid;grid-template-rows:9% 71% 20%}
+header,footer,.row,.controls,.meter,.links{display:flex;align-items:center}
+header,footer,.row,.meter,.links{justify-content:space-between}
+header{padding:0 1.6em;position:relative}
+.status{display:flex;gap:1.2em;align-items:center;font-size:.91em}
+time{font-size:1.8em;font-weight:600;letter-spacing:.015em}
+.weather{border-left:1px solid var(--line);padding-left:1em;display:flex;gap:.5em;align-items:center;font-size:1.22em}
+.weather svg{color:#ffc465}
+.icon{width:3em;height:3em}
+#assistant{position:absolute;left:50%;transform:translateX(-50%);display:flex;align-items:center;max-width:52%;border-radius:2em;border:1px solid #354657;background:linear-gradient(110deg,#233748,#18202b)}
+#mic{height:2.9em;padding:0 1em;color:#9bdcff;min-width:0;border-radius:2em}
+#mic span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;color:#eef7ff}
+#mic[aria-pressed=true] svg{color:#6df3ba;animation:pulse 1s ease-in-out infinite alternate}
+@keyframes pulse{to{transform:scale(1.16)}}
+#keyboard{width:3.3em;height:2.8em;flex:none;color:#bbcbdc}
+#keyboard:before{content:"";height:1.3em;width:1px;background:#435366;margin-right:.2em}
+#command{grid-column:1/-1;display:flex;gap:.6em}
+#command input{min-width:0;height:3.4em;background:#10161e;border:1px solid #607790;border-radius:.7em;padding:0 .8em;cursor:text}
+#command button{min-height:0;background:#156095;padding:0 1.2em}
+#choices small{grid-column:1/-1;color:#b6cde1}
+main{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:1em;padding:.3em 1.1em 0;min-height:0}
+section{position:relative;overflow:hidden;border-radius:1.45em;border:1px solid #ffffff1a;background:#191d23;min-height:0}
+#music{display:grid;grid-template-rows:13% 44% 17% 10% 16%;padding:0 1.45em .8em;background:radial-gradient(ellipse at 50% 15%,#693f49,#32272f 47%,#1d1d24 85%)}
+.source{font-weight:600;min-height:3em}
+.source svg{color:#45de80;width:1.75em;height:1.75em}
+.source svg:last-child{color:#bebcc3;width:1em}
+canvas{display:block}
+.art{height:100%;max-width:100%;aspect-ratio:1;justify-self:center;border-radius:1em;box-shadow:0 .65em 1.8em #0005}
+h2,p{margin:0}
+h2{font-size:1.63em;letter-spacing:-.025em}
+p{color:#c2bbc3;margin-top:.22em;font-size:1.1em}
+.liked{color:#ff7884}
+.liked svg{fill:currentColor}
+input{margin:0;width:100%;height:1.2em;accent-color:#ff8b80;cursor:pointer;font:inherit}
+.times{font-size:.83em;color:#c4bfc7;font-variant-numeric:tabular-nums}
+.controls{justify-content:space-between}
+.controls button{height:3.2em;width:3.2em}
+.controls .play{background:white;color:#191a20;width:4em;height:4em}
+.controls .play svg,.skip svg{width:2em;height:2em;fill:currentColor}
+.toggle{color:var(--dim)}
+.on{color:#ff9787}
+#map canvas{position:absolute;width:100%;height:100%;inset:0}
+.turn,.eta,.tools,.floating{position:absolute;box-shadow:0 .22em .75em #0005;border:1px solid #ffffff20;background:#171f2b;border-radius:1em}
+.turn,.eta{left:1.1em;padding:.75em 1.15em;display:flex;align-items:center;gap:1em}
+.turn{top:1.1em;background:#075c55}
+.turn svg{width:2.6em;height:2.6em;stroke-width:2.6}
+.turn strong,.eta strong{display:block;font-size:1.5em}
+.eta{bottom:1.1em}
+.eta strong{color:#70efba}
+.eta span{color:#d6dce4;font-size:.92em}
+.tools,.floating{right:1.1em}
+.tools{display:grid;bottom:1.1em}
+.tools button+button{border-top:1px solid #ffffff20;border-radius:0}
+.floating{top:1.1em}
+.tools button,.floating{width:3.25em;height:3.25em}
+.tools svg,.floating svg{width:1.45em}
+footer{padding:0 1.1em;gap:1.3em}
+.meter{width:19%;height:61%;background:linear-gradient(#222832,#1a1e25);border:1px solid var(--line);border-radius:1.3em}
+.meter button{height:100%;width:35%}
+.meter button svg{width:1.9em;height:1.9em}
+.meter div{text-align:center;font-weight:600;font-variant-numeric:tabular-nums}
+.meter div svg{display:block;margin:0 auto .22em;color:#ffca72}
+#volume div svg{color:var(--blue)}
+#volume{border-color:#394758}
+.links{flex:1;height:100%}
+.links button{flex:1;flex-direction:column;height:80%;font-size:.94em;font-weight:500;gap:.55em}
+.links svg,.app{width:3.4em;height:3.4em;stroke:none}
+.links button.current{background:#203246;color:#96d9ff}
+.page{margin:.3em 1.1em 0;padding:1.4em 1.8em;display:flex;flex-direction:column;background:linear-gradient(120deg,#202832,#151a22 80%);gap:1.2em}
+.page small{color:var(--dim);font-size:.94em;font-weight:400}
+.page .row h2{display:flex;align-items:center;gap:.7em}
+.page h2 svg{width:1.15em;height:1.15em;stroke:none}
+#appgrid{display:grid;grid-template-columns:repeat(5,1fr);grid-auto-rows:1fr;flex:1;gap:1em}
+#appgrid button{flex-direction:column;background:#ffffff06;border:1px solid #ffffff0d;font-size:1.12em;gap:.8em}
+#appgrid button:hover,.options button:hover,#tabs button:hover{background:#304459}
+#appgrid svg{width:3.7em;height:3.7em;stroke:none}
+.preferences{display:grid;grid-template-columns:26% 1fr;gap:1.8em;flex:1;min-height:0}
+#tabs{display:grid;border-right:1px solid #38414d;padding-right:1.3em;gap:.4em}
+#tabs button{justify-content:start;padding:0 1em;gap:1em;border-radius:.8em;font-size:1.08em;color:#c3ccd8}
+#tabs button.selected,.options button.selected{background:#234560;color:#93dbff;box-shadow:inset 0 0 0 1px #426c8b}
+#tabs svg{width:1.45em;height:1.45em}
+#details{display:flex;flex-direction:column;gap:.8em;overflow:auto;padding:.2em}
+#details h3{font-size:1.22em;margin:0}
+.options{display:flex;gap:.7em}
+.options button,.settingRow{background:#262f3b;border:1px solid #384353;padding:1em 1.15em;border-radius:.9em;flex:1;min-height:3.6em}
+.settingRow{display:flex;align-items:center;justify-content:space-between;flex:none}
+.settingRow b{color:var(--blue);font-weight:500}
+.options svg{width:2em;height:2em}
+.layoutOption{flex-direction:column;gap:.6em}
+.diagram{width:7.6em;height:3.8em;display:flex;gap:.24em}
+.diagram i{background:#8190a2;border-radius:.32em;flex:1}
+.selected .diagram i{background:#59bcf4}
+.diagram i+i{opacity:.48}
+#slots button{flex-direction:column;min-width:0;font-size:.92em;padding:1em .1em}
+#slots svg{stroke:none;width:2.8em;height:2.8em}
+#slots :disabled{opacity:.6;cursor:default}
+.settingRow button{padding:.5em 1em;background:#374557}
+dialog{width:min(32em,94vw);background:#1c212a;color:white;border:1px solid #434956;border-radius:1.4em;padding:1.5em;font:inherit}
+dialog::backdrop{background:#030609bc}
+#choices{display:grid;grid-template-columns:1fr 1fr;gap:.7em;margin-top:1em}
+#choices button{min-height:4em;background:#303744;padding:.5em}
+#choices button:hover{background:#455269}
+#youtube{display:grid;grid-template-rows:14% 1fr 19%;padding:0 1.4em;background:#181c22}
+#video{position:relative;overflow:hidden}
+#video canvas{position:absolute;width:100%;height:100%;object-fit:cover}
+#video svg{position:relative;background:#0009;border-radius:50%;padding:.6em;width:4em;height:4em;fill:white}
+#toast{position:fixed;left:50%;bottom:21%;transform:translateX(-50%);background:#090c11ee;border:1px solid #667487;padding:.7em 1.4em;border-radius:2em;text-align:center;pointer-events:none}
+#shade{position:fixed;inset:0;background:black;opacity:0;pointer-events:none}
+[hidden]{display:none!important}
+@media(max-aspect-ratio: 6/5){
+ #screen{font-size:1.45vw;grid-template-rows:9% 71% 20%;height:min(100dvh,90vw)}
+ body{display:grid;align-items:center;height:100dvh}
+}
+</style>
+<body>
+<svg style="position:absolute;width:0;height:0" aria-hidden="true">
+<defs>
+<symbol id="home" viewBox="0 0 60 60"><path fill="#8ed6ff" d="M5 27Q2 24 6 21L26 5Q30 2 34 5L54 21Q58 24 55 27L52 29V50Q52 55 47 55H36V37H24V55H13Q8 55 8 50V29Z"/></symbol>
+<symbol id="grid" viewBox="0 0 60 60"><g fill="#e6edf7"><rect x="6" y="6" width="20" height="20" rx="6"/><rect x="34" y="6" width="20" height="20" rx="6"/><rect x="6" y="34" width="20" height="20" rx="6"/><rect x="34" y="34" width="20" height="20" rx="6"/></g></symbol>
+<symbol id="voice" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3" fill="currentColor" stroke="none"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M9 22h6" stroke="currentColor"/></symbol>
+<symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7v.2"/></symbol>
+<symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.6"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4 4l1.5 1.5m13 13L20 20M4 20l1.5-1.5m13-13L20 4"/></symbol>
+<symbol id="sound" viewBox="0 0 24 24"><path d="M3 9h4l5-5v16l-5-5H3zM16 8q4 4 0 8m3-11q7 7 0 14"/></symbol>
+<symbol id="plus" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></symbol>
+<symbol id="minus" viewBox="0 0 24 24"><path d="M4 12h16"/></symbol>
+<symbol id="expand" viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5"/></symbol>
+<symbol id="split" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><path d="M12 4v16"/></symbol>
+<symbol id="play" viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z"/></symbol>
+<symbol id="pause" viewBox="0 0 24 24"><path d="M6 5h3v14H6zM15 5h3v14h-3z"/></symbol>
+<symbol id="next" viewBox="0 0 24 24"><path d="M5 5l11 7-11 7zM18 5h1v14h-1z"/></symbol>
+<symbol id="auto" viewBox="0 0 60 60"><path fill="#52bcff" d="M26 6q4-7 8 0l24 45-28-14L2 51z"/><path fill="#3083ff" d="M30 20l28 31-28-14L2 51z"/><path fill="#fff" d="M16 56l14-24 14 24-14-7z"/></symbol>
+<symbol id="carplay" viewBox="0 0 60 60"><rect width="60" height="60" rx="14" fill="#28cd68"/><path d="M30 12a18 18 0 1 1-15.6 9M9 14h12v12" stroke="white" stroke-width="5"/><path fill="white" d="M26 20l14 10-14 10z"/></symbol>
+<symbol id="maps" viewBox="0 0 60 60"><path fill="#34a853" d="M13 35Q30 58 27 56q3 6 6 0c4-12 18-21 18-35q0-5-3-10z"/><path fill="#fbbc04" d="M13 35q-4-6-4-13L31 1q12 0 17 10L17 41z"/><path fill="#4285f4" d="M9 23Q9 2 30 1L9 26z"/><path fill="#ea4335" d="M15 7Q26-4 41 4L25 21z"/><circle cx="30" cy="22" r="8" fill="#161c24"/></symbol>
+<symbol id="vcm" viewBox="0 0 60 60"><rect width="60" height="60" rx="15" fill="#3978e9"/><g stroke="white" stroke-width="3"><path d="M10 40V29l5-5 4-9h22l4 9 5 5v11zM15 24h30M16 40v5m28-5v5M16 32h5m18 0h5"/></g></symbol>
+<symbol id="camera" viewBox="0 0 60 60"><rect width="60" height="60" rx="15" fill="#ef8a33"/><g stroke="white" stroke-width="3"><rect x="22" y="10" width="16" height="39" rx="6"/><path d="M23 21h14M23 39h14M16 19C2 25 4 37 16 41l-2-6m30-16c14 6 12 18 0 22m0-22 2 6"/></g></symbol>
+<symbol id="spotify" viewBox="0 0 24 24"><circle cx="12" cy="12" r="12" fill="#38dc76" stroke="none"/><path stroke="#192221" d="M5 8q8-2.3 15 1.3M6 12q7-2 13 1.3M7 16q6-1.6 10 1"/></symbol>
+<symbol id="yt" viewBox="0 0 24 24"><rect x="0" y="4" width="24" height="16" rx="5" fill="red" stroke="none"/><path fill="white" stroke="none" d="M10 8l7 4-7 4z"/></symbol>
+</defs></svg>
+<div id="screen">
+<header>
+ <div class="status"><time></time><div class="weather"><svg><use href="#sun"/></svg>29°C</div></div>
+ <div id="assistant">
+  <button id="mic" aria-label="สั่งงานด้วยเสียง" aria-pressed="false"><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3" fill="currentColor" stroke="none"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4M9 22h6"/></svg><span role="status">สั่งงานด้วยเสียง</span></button>
+  <button id="keyboard" aria-label="พิมพ์คำสั่ง"><svg viewBox="0 0 24 24"><rect x="1" y="5" width="22" height="14" rx="3"/><path d="M5 9h.1M9.6 9h.1M14.3 9h.1M19 9h.1M5 12h.1M9.6 12h.1M14.3 12h.1M19 12h.1M8 15.5h8"/></svg></button>
+ </div>
+ <div class="status">
+  <svg viewBox="0 0 24 24" style="color:var(--blue)"><path d="M6 6l12 11-6 5V2l6 5L6 18"/></svg>
+  <svg viewBox="0 0 24 24"><path d="M2 8q10-9 20 0M5 12q7-6 14 0M8 16q4-4 8 0M12 20h.1" stroke-width="2.4"/></svg>
+  <button class="icon" id="settings" aria-label="ตั้งค่า"><svg viewBox="0 0 24 24"><path d="M10 2h4l.7 2.6 2 .9L19 4.4l2.4 3.5-1.8 2 .2 3.3 1.8 2-2.3 3.8-2.8-.8-2 1.1L14 22h-4l-.7-2.7-2-1.1-2.6.8-2.3-3.8 1.8-2V10l-1.8-2L5 4.4l2.4 1.1 2-.9z"/><circle cx="12" cy="12" r="3.4"/></svg></button>
+ </div>
+</header>
+<main>
+ <section id="music">
+  <div class="row"><button class="source" aria-label="เปลี่ยนแอปเพลง"><svg><use href="#spotify"/></svg>Spotify<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button><button class="icon wide" aria-label="ขยายเพลง"></button></div>
+  <canvas width="500" height="500" class="art"></canvas>
+  <div class="row"><div><h2 id="title">Midnight City</h2><p id="artist">M83</p></div><button class="icon liked" id="heart" aria-label="ชอบเพลง"><svg viewBox="0 0 24 24"><path d="M12 21L3 12C-3 5 6 0 12 7c6-7 15-2 9 5z"/></svg></button></div>
+  <div><input type="range" id="seek" min="0" max="243" value="84" aria-label="ตำแหน่งเพลง"><div class="row times"><span id="elapsed">1:24</span><span id="duration">4:03</span></div></div>
+  <div class="controls">
+   <button class="toggle" id="shuffle" aria-label="สุ่มเพลง"><svg viewBox="0 0 24 24"><path d="M3 6h2c7 0 7 12 14 12h2m-3-3 3 3-3 3M3 18q4 0 6-3m6-7q2-2 6-2m-3-3 3 3-3 3"/></svg></button>
+   <button class="skip" id="prev" aria-label="เพลงก่อนหน้า"><svg style="transform:scaleX(-1)"><use href="#next"/></svg></button>
+   <button class="play" aria-label="เล่นหรือพักเพลง"><svg><use href="#pause"/></svg></button>
+   <button class="skip" id="forward" aria-label="เพลงถัดไป"><svg><use href="#next"/></svg></button>
+   <button class="toggle" id="repeat" aria-label="เล่นซ้ำ"><svg viewBox="0 0 24 24"><path d="M3 11V9q0-3 3-3h14l-3-3m0 6 3-3M21 13v2q0 3-3 3H4l3-3m0 6-3-3"/></svg></button>
+  </div>
+ </section>
+ <section id="map">
+  <canvas></canvas>
+  <div class="turn"><svg viewBox="0 0 24 24"><path d="M6 21V10q0-3 3-3h11m-5-5 5 5-5 5"/></svg><div><strong>800 ม.</strong>เลี้ยวขวา ถ. พระราม 4</div></div>
+  <button class="floating wide" aria-label="ขยายแผนที่"></button>
+  <div class="eta"><div><strong>18 นาที</strong><span id="arrival"></span></div></div>
+  <div class="tools"><button aria-label="ซูมเข้า"><svg><use href="#plus"/></svg></button><button aria-label="ซูมออก"><svg><use href="#minus"/></svg></button><button aria-label="กลับตำแหน่งรถ"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2" fill="currentColor"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg></button></div>
+ </section>
+ <section id="youtube" hidden>
+  <div class="row"><button class="source"><svg><use href="#yt"/></svg>YouTube ▾</button><button class="wide icon" aria-label="ขยาย YouTube"></button></div>
+  <button id="video" aria-label="เล่นวิดีโอตัวอย่าง"><canvas width="500" height="500"></canvas><svg><use href="#play"/></svg></button>
+  <div><h2>Sunset Drive</h2><p>วิดีโอจำลอง • ใช้เมื่อจอดรถ</p></div>
+ </section>
+</main>
+<section id="drawer" class="page" hidden>
+ <div class="row"><h2><svg><use href="#grid"/></svg>แอปทั้งหมด</h2><small>แอปตัวอย่าง • TQ9</small></div>
+ <div id="appgrid"></div>
+</section>
+<section id="preferences" class="page" hidden>
+ <div class="row"><h2>ตั้งค่า</h2><small>Minimal Car Launcher &nbsp; / &nbsp; TQ9</small></div>
+ <div class="preferences"><nav id="tabs"></nav><div id="details"></div></div>
+</section>
+<footer><div class="meter" id="brightness"></div><div class="links"></div><div class="meter" id="volume"></div></footer>
+<div id="toast" hidden role="status"></div>
+<dialog><div class="row"><h2></h2><button class="icon" aria-label="ปิด">✕</button></div><div id="choices"></div></dialog>
+<div id="shade"></div>
+</div>
+<script>
+const $ = s => document.querySelector(s);
+const all = s => [...document.querySelectorAll(s)];
+const icon = name => `<svg aria-hidden="true"><use href="#${name}"/></svg>`;
+function randomSource(seed){
+ return () => (seed = seed * 16807 % 2147483647) / 2147483647;
+}
+// Static artwork, generated locally only when the track changes.
+function cover(index){
+ const c=$('.art').getContext('2d'), rand=randomSource(27+index);
+ const sky=c.createLinearGradient(0,0,0,500);
+ ['#211d46','#884075','#f06765','#ffb064','#dd5067','#422552','#14132e'].forEach((v,i)=>sky.addColorStop(i/6,v));
+ c.fillStyle=sky;c.fillRect(0,0,500,500);
+ for(let i=0;i<200;i++){
+  c.fillStyle=`rgba(255,245,225,${rand()})`;c.fillRect(rand()*500,rand()*170,1.6,1.6);
+ }
+ c.fillStyle='#ffdc91';c.beginPath();c.arc(264,201,92,0,7);c.fill();
+ for(let i=0;i<75;i++){
+  c.fillStyle='#ff98894d';c.fillRect(rand()*500,110+rand()*140,rand()*95,rand()*3);
+ }
+ for(let i=0;i<1200;i++){
+  const y=rand()*200;
+  c.fillStyle=rand()>.5?'#ffc47199':'#38224570';c.fillRect(260+(rand()-.5)*(100+y),300+y,rand()*33,1+rand()*2);
+ }
+ for(let k=0;k<5;k++){
+  const color=['#be5060','#8d385d','#512653','#251c40','#100f23'][k];
+  c.fillStyle=color;
+  let noise=0;
+  for(let x=0;x<500;x++){
+   noise=noise*.95+rand()*5-2.5;
+   const d=Math.abs(x-260)/260;
+   const y=269+k*24-d*(85+k*6)+Math.sin(x/21+k)*11+Math.sin(x/52+k)*18+noise;
+   const base=300+k*7+d**3*k*36;
+   if(y>base)continue;
+   c.fillRect(x,y,1.1,base-y);
+   if(k>=3 && rand()<.25){
+    const h=(6+rand()*35)*d**2*(k===4?4:1);
+    for(let j=0;j<h;j+=2){
+     const w=(h-j)*rand()*.18;c.fillRect(x-w,y-j,w*2+1,3);
+    }
+   }
+  }
+ }
+ for(let i=0;i<24000;i++){
+  c.fillStyle=rand()>.5?'#ffffff0e':'#00000010';c.fillRect(rand()*500,rand()*500,1.5,1.5);
+ }
+ $('.art').style.filter=`hue-rotate(${index*75}deg)`;
+}
+cover(0);
+$('#video canvas').getContext('2d').drawImage($('.art'),0,0);
+let zoom=1;
+function drawMap(){
+ const canvas=$('#map canvas'), w=canvas.clientWidth,h=canvas.clientHeight;
+ if(!w||!h)return;
+ const c=canvas.getContext('2d'),r=randomSource(978);
+ const scale=Math.min(devicePixelRatio,1.5);
+ canvas.width=w*scale; canvas.height=h*scale;
+ c.scale(scale,scale);c.translate(w*.49,h*.68);
+ const unit=h/560;
+ c.scale(unit*zoom,unit*zoom);
+ c.fillStyle='#222b38';c.fillRect(-1800,-900,3600,1800);
+ c.lineJoin=c.lineCap='round';
+ function path(d,color,width){
+  const p=new Path2D(d);
+  if(width){c.strokeStyle=color;c.lineWidth=width;c.stroke(p)}
+  else{c.fillStyle=color;c.fill(p)}
+ }
+ // Different street grids on either side of the main road.
+ for(let side of [-1,1]){
+  c.save();c.beginPath();c.rect(0,-900,1800*side,1800);c.clip();
+  c.rotate(side<0?-.32:.22);
+  for(let x=-1300;x<1300;x+=94){
+   for(let y=-800;y<800;y+=129){
+    c.fillStyle=r()<.3?'#283443':'#26303e';c.fillRect(x+3,y+3,88,123);
+    const mid=y+28+r()*58, sx=x+20+r()*55;
+    path(`M${x} ${y}h94v129M${x} ${mid}h94M${sx} ${mid}V${r()>.45?y:y+129}`,'#384453',3);
+    if(r()<.55)path(`M${x+14} ${y+129}v-24h54`,'#323f50',3);
+   }
+  }
+  c.restore();
+ }
+ path('M-670 -500Q-260 -300 -347 -85T-417 124Q-365 185 -265 191T-195 450','#153e59',65);
+ path('M-241 -199l141 -48 48 106-149 53zM184 -134l143 32-28 143-136-29zM-129 94l85-24 32 109-90 25z','#20463e');
+ path('M208 -103q-21 66 33 114l37-7q-34-59-17-92z','#184056');
+ const roads=[
+  'M-800 215L-470 94L-210 11L-113 -32L0 -53L329 21L870 196',
+  'M-800 -183L-315 -274L-121 -342L50 -349L720 -192',
+  'M-359 -500L-244 -196L-118 71L-50 344',
+  'M-800 62L-336 -66L-206 -84L0 -151L340 -79L900 78',
+  'M-580 250L-30 74L155 43L460 127L740 190',
+  'M352 -540L277 -279L213 -106L141 116L75 400',
+  'M-48 -580L-17 -317L0 -151V92L48 389',
+  'M-624 -230L-504 -18Q-457 64 -355 57L-120 20L10 16L300 85Q366 96 392 -10L520 -550'
+ ];
+ roads.forEach((d,i)=>{
+  path(d,'#192330',i===7?19:13);path(d,i===7?'#56677b':'#485769',i===7?15:9);
+  if(i===7)path(d,'#303c4d',2);
+ });
+ const route='M0 0V-140Q0-151 12-149L202-109Q213-106 217-117L277-279L338-490';
+ path(route,'#102440',17);path(route,'#2886ff',13);path(route,'#6cddff',7);
+ function label(text,x,y,angle=0,color='#c2cbd8',size=15){
+  c.save();c.translate(x,y);c.rotate(angle);c.textAlign='center';c.font=`500 ${size}px Tahoma,sans-serif`;
+  c.lineWidth=4;c.strokeStyle='#202834';c.strokeText(text,0,0);c.fillStyle=color;c.fillText(text,0,0);c.restore();
+ }
+ label('ถ. พระราม 4',99,-147,.21);
+ label('ถ. สาทรเหนือ',-193,46,-.18);
+ label('ถ. วิทยุ',-22,-228,1.46);
+ label('ถ. รัชดาภิเษก',184,45,-1.26);
+ label('สวนลุมพินี',-145,-166,0,'#7dceac',17);
+ label('สวนเบญจกิติ',260,-44,0,'#7dceac',16);
+ label('คลองเตย',201,138,0,'#91a0b6',20);
+ label('ปทุมวัน',-170,-277,0,'#91a0b6',21);
+ label('สีลม',-248,-4,0,'#94a4b8',21);
+ label('ถ. สุขุมวิท',142,-301,.23);
+ label('ถ. นราธิวาสราชนครินทร์',-167,-46,1.12);
+ label('ถ. ราชดำริ',-270,-222,1.2);
+ for(const [x,y,t] of [[86,82,'P'],[-75,-80,'H'],[310,-218,'P'],[-288,-112,'P'],[95,-233,'M']]){
+  c.beginPath();c.arc(x,y,11,0,7);c.fillStyle=t==='H'?'#af5468':'#4b6ea4';c.fill();
+  c.font='bold 13px sans-serif';c.fillStyle='white';c.textAlign='center';c.fillText(t,x,y+5);
+ }
+ c.scale(1/zoom,1/zoom);
+ c.beginPath();c.arc(0,0,42,0,7);c.fillStyle='#389bff44';c.fill();
+ c.beginPath();c.arc(0,0,28,0,7);c.fillStyle='#1689ff';c.fill();c.lineWidth=3;c.strokeStyle='white';c.stroke();
+ path('M0 -18L15 15L0 9L-15 15Z','white');
+}
+new ResizeObserver(drawMap).observe($('#map'));
+all('.tools button').forEach((button,i)=>button.onclick=()=>{
+ zoom=i===2?1:Math.min(1.7,Math.max(.75,zoom+(i?-.15:.15)));drawMap();
+});
+let timeout;
+function notify(message){
+ clearTimeout(timeout);$('#toast').textContent=message;$('#toast').hidden=false;
+ timeout=setTimeout(()=>$('#toast').hidden=true,2300);
+}
+const modal=$('dialog');
+function menu(title,items,select){
+ $('dialog h2').textContent=title;
+ $('#choices').replaceChildren(...items.map((name,i)=>{
+  const button=document.createElement('button');
+  button.textContent=name;
+  button.onclick=()=>{modal.close();select(i)};
+  return button;
+ }));
+ modal.showModal();
+}
+$('dialog button').onclick=()=>modal.close();
+modal.onclick=e=>{if(e.target===modal)modal.close()};
+const panels=['music','map','youtube'],names=['Spotify','Maps','YouTube'];
+let shown=['music','map'],layout=0,previous=0,focus='map';
+const defaults={ratio:0,panels:['music','map'],shortcuts:[0,1,7,8,4]};
+let prefs=structuredClone(defaults);
+try{
+ const saved=JSON.parse(localStorage.getItem('tq9.home'));
+ if(saved&&[0,1].includes(saved.ratio)&&saved.panels.length===2&&new Set(saved.panels).size===2&&
+    saved.panels.every(id=>panels.includes(id))&&saved.shortcuts.length===5&&saved.shortcuts[2]===7&&
+    saved.shortcuts[3]===8&&new Set(saved.shortcuts).size===5&&saved.shortcuts.every(i=>Number.isInteger(i)&&i>=0&&i<=8))prefs=saved;
+}catch{}
+function savePrefs(){
+ try{localStorage.setItem('tq9.home',JSON.stringify(prefs))}
+ catch{notify('เปลี่ยนค่าเฉพาะครั้งนี้')}
+}
+function page(id){
+ for(const name of ['main','#drawer','#preferences'])$(name).hidden=name!==id;
+ all('.links button').forEach((button,i)=>button.classList.toggle('current',id==='#drawer'&&i===3));
+}
+function goHome(){
+ stopVoice();
+ shown=[...prefs.panels];previous=layout=prefs.ratio;
+ render();
+}
+function render(){
+ page('main');
+ $('main').style.gridTemplateColumns=['minmax(0,2fr) minmax(0,3fr)','repeat(2,minmax(0,1fr))','1fr'][layout];
+ for(const id of panels){
+  const el=$('#'+id);
+  el.hidden=layout===2?id!==focus:!shown.includes(id);
+  el.style.order=shown.indexOf(id);
+  const wide=el.querySelector('.wide');
+  wide.innerHTML=icon(layout===2?'split':'expand');
+  wide.setAttribute('aria-label',layout===2?'กลับหน้าจอแบ่ง':'ขยาย '+names[panels.indexOf(id)]);
+  wide.onclick=()=>{
+   focus=id;layout=layout===2?previous:2;render();
+  };
+ }
+}
+function pickApp(replace){
+ menu('เลือกเนื้อหา',names,i=>{
+  focus=panels[i];
+  if(!shown.includes(focus))shown[shown.indexOf(replace)]=focus;
+  else if(layout!==2 && focus!==replace)shown.reverse();
+  render();
+ });
+}
+all('.source').forEach(b=>b.onclick=()=>pickApp(b.closest('section').id));
+const apps=['Android Auto','CarPlay','Maps','VCM','กล้อง 360°','Spotify','YouTube','Home','Apps'];
+const logos=['auto','carplay','maps','vcm','camera','spotify','yt','home','grid'];
+function openPanel(app){
+ if(!shown.includes(app))shown[shown[0]==='map'?1:0]=app;
+ focus=app;layout=2;render();
+}
+function appButton(i){
+ const button=document.createElement('button');
+ button.innerHTML=icon(logos[i])+apps[i];
+ button.onclick=()=>{
+  if(i===7)return goHome();
+  stopVoice();
+  if(i===8)return page('#drawer');
+  const app={2:'map',5:'music',6:'youtube'}[i];
+  if(!app)return notify(`${apps[i]} • ตัวอย่างเท่านั้น ยังไม่ได้เชื่อมต่อกับรถ`);
+  openPanel(app);
+ };
+ return button;
+}
+function dock(){
+ $('.links').replaceChildren(...prefs.shortcuts.map(appButton));
+}
+function customize(slot){
+ menu('เลือกแอป',apps.slice(0,7),i=>{
+  const other=prefs.shortcuts.indexOf(i);
+  if(other!==-1)prefs.shortcuts[other]=prefs.shortcuts[slot];
+  prefs.shortcuts[slot]=i;savePrefs();dock();settings(1);
+ });
+}
+const tabs=['หน้าจอหลัก','เมนูลัด','เสียงและแสง','ผู้ช่วยเสียง','เกี่ยวกับ'];
+function settings(tab=0){
+ stopVoice();page('#preferences');
+ const details=$('#details');
+ $('#tabs').replaceChildren(...tabs.map((name,i)=>{
+  const button=document.createElement('button');
+  button.innerHTML=icon(['split','grid','sun','voice','info'][i])+name;
+  button.classList.toggle('selected',tab===i);button.onclick=()=>settings(i);
+  return button;
+ }));
+ details.scrollTop=0;
+ if(tab===0){
+  details.innerHTML=`<h3>สัดส่วนหน้าจอ</h3>
+   <div class="options">${['40:60','50:50'].map((ratio,i)=>`<button class="layoutOption ${prefs.ratio===i?'selected':''}"><span class="diagram"><i style="flex:${i?1:2}"></i><i style="flex:${i?1:3}"></i></span>${ratio}</button>`).join('')}</div>
+   <h3>แอปบนหน้าจอหลัก</h3><div class="options" id="sides"></div>
+   <div class="row"><small>บันทึกอัตโนมัติ • กด Home เพื่อดูผล</small><button id="swap" class="source">สลับซ้าย / ขวา</button></div>`;
+  all('.layoutOption').forEach((b,i)=>b.onclick=()=>{prefs.ratio=i;savePrefs();settings()});
+  $('#swap').onclick=()=>{prefs.panels.reverse();savePrefs();settings()};
+  prefs.panels.forEach((id,i)=>{
+   const button=document.createElement('button'),n=panels.indexOf(id);
+   button.innerHTML=`<small>${i?'ขวา':'ซ้าย'}</small>${icon(['spotify','maps','yt'][n])}${names[n]} ▾`;
+   button.onclick=()=>menu('เลือกแอป',names,j=>{
+    if(prefs.panels[1-i]===panels[j])prefs.panels.reverse();
+    else prefs.panels[i]=panels[j];
+    savePrefs();settings();
+   });
+   $('#sides').append(button);
+  });
+ }else if(tab===1){
+  details.innerHTML='<h3>เมนูลัดด้านล่าง</h3><small>แตะช่องเพื่อเปลี่ยนแอป • Home และ Apps อยู่ตำแหน่งเดิมเสมอ</small><div class="options" id="slots"></div>';
+  prefs.shortcuts.forEach((id,i)=>{
+   const button=appButton(id);button.disabled=id>=7;button.onclick=()=>customize(i);$('#slots').append(button);
+  });
+ }else if(tab===2){
+  details.innerHTML='<h3>เสียงและความสว่างจำลอง</h3><small>ใช้ปุ่ม − / + ที่แถบล่าง หรือปรับแถบเลื่อน</small>';
+  for(const [id,label,max,set] of [['volume','ระดับเสียง',40,volume],['brightness','ความสว่าง (%)',100,brightness]]){
+   const slider=document.createElement('input');slider.type='range';slider.max=max;slider.id=id+'Slider';
+   slider.setAttribute('aria-label',label);slider.value=parseInt($('#'+id+' span').textContent);
+   slider.oninput=()=>set(+slider.value,true);
+   const name=document.createElement('label');name.textContent=label;name.htmlFor=slider.id;
+   details.append(name,slider);
+  }
+ }else if(tab===3){
+  details.innerHTML=`<h3>ผู้ช่วยเสียงภาษาไทย</h3><div class="settingRow">Gemini API <b>${gemini?'พร้อมใช้งาน':'ไม่ได้ตั้งค่า'}</b></div>
+   <small>แตะไมค์เพื่อพูด หรือใช้คีย์บอร์ดเพื่อพิมพ์ เช่น “เปิดเพลง” “เปิดแผนที่” “ลดแสงเหลือ 30%”</small>
+   <small>เบราว์เซอร์อาจส่งเสียงไปถอดข้อความออนไลน์ เมื่อเปิด Gemini ระบบจะส่งเฉพาะข้อความที่คำสั่งพื้นฐานไม่รองรับ</small>
+   <div class="options"><button id="tryVoice">ลองสั่งงาน</button></div>`;
+  $('#tryVoice').onclick=()=>typeCommand();
+ }else{
+  details.innerHTML=`<h3>Minimal Car Launcher</h3><div class="settingRow">อุปกรณ์เป้าหมาย<b>Alpha Coustic TQ9 • 9"</b></div>
+   <div class="settingRow">พื้นที่เบราว์เซอร์<b>${innerWidth} × ${innerHeight} px</b></div>
+   <small>HTML Mockup • รายการแอป แผนที่ เพลง และการควบคุมรถเป็นตัวอย่าง ไม่ได้เชื่อมต่อกับระบบ Android</small>`;
+ }
+}
+$('#settings').onclick=()=>settings();
+$('#appgrid').replaceChildren(...[2,5,6,0,1,3,4].map(appButton));
+for(const [id,label] of [['mic','ผู้ช่วยเสียง'],['settings','ตั้งค่า']]){
+ const button=document.createElement('button');
+ button.innerHTML=$(`#${id} svg`).outerHTML+label;
+ button.querySelector('svg').style.stroke='currentColor';
+ button.onclick=()=>$('#'+id).click();$('#appgrid').append(button);
+}
+dock();
+function meter(id,label,glyph,value,max,step){
+ const el=$(id);
+ el.innerHTML=`<button aria-label="ลด${label}">${icon('minus')}</button><div>${icon(glyph)}<span></span></div><button aria-label="เพิ่ม${label}">${icon('plus')}</button>`;
+ const display=()=>el.querySelector('span').textContent=value+(max===100?'%':'');
+ display();
+ function adjust(delta,absolute=false){
+  value=Math.max(0,Math.min(max,absolute?delta:value+delta));display();
+  const slider=$(id+'Slider');if(slider)slider.value=value;
+  if(id==='#brightness')$('#shade').style.opacity=(100-value)*.006;
+  notify(`${label} ${value} / ${max}`);
+ }
+ el.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>adjust(i?step:-step));
+ return adjust;
+}
+const brightness=meter('#brightness','ความสว่าง','sun',100,100,10);
+const volume=meter('#volume','เสียง','sound',18,40,1);
+const tracks=[['Midnight City','M83',243,true],['Sunset Lover','Petit Biscuit',237,false],['A Real Hero','College & Electric Youth',267,false]];
+let index=0,playing=true;
+const seek=$('#seek'),format=s=>`${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;
+seek.oninput=()=>$('#elapsed').textContent=format(+seek.value);
+function changeTrack(delta){
+ index=(index+delta+tracks.length)%tracks.length;
+ const [title,artist,length,liked]=tracks[index];
+ $('#title').textContent=title;$('#artist').textContent=artist;
+ $('#heart').classList.toggle('liked',liked);
+ seek.max=length;seek.value=0;seek.oninput();$('#duration').textContent=format(length);cover(index);
+}
+$('#heart').onclick=()=>tracks[index][3]=$('#heart').classList.toggle('liked');
+$('.play').onclick=()=>{
+ playing=!playing;$('.play').innerHTML=icon(playing?'pause':'play');
+};
+$('#prev').onclick=()=>changeTrack(-1);
+$('#forward').onclick=()=>changeTrack($('#shuffle').classList.contains('on')&&Math.random()<.5?2:1);
+all('.toggle').forEach(b=>b.onclick=()=>b.classList.toggle('on'));
+$('#video').onclick=()=>{
+ const active=$('#video').classList.toggle('active');
+ $('#video use').setAttribute('href',active?'#pause':'#play');
+ $('#video canvas').style.filter=active?'none':'brightness(.65)';
+ notify('วิดีโอจำลอง • ใช้เมื่อจอดรถเท่านั้น');
+};
+function clock(){
+ const now=new Date(),hm=d=>`${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;
+ $('time').textContent=hm(now);
+ $('#arrival').textContent=`8.4 กม.  •  ถึง ${hm(new Date(+now+1080000))} น.`;
+}
+const mic=$('#mic'),voiceStatus=$('#mic span'),Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
+let listening=null,resetTimer,gemini=false,pending=null;
+function statusText(text){
+ clearTimeout(resetTimer);
+ voiceStatus.textContent=text||(gemini?'Gemini • สั่งงานด้วยเสียง':'สั่งงานด้วยเสียง');
+ if(text&&!listening&&!pending)resetTimer=setTimeout(()=>statusText(),4000);
+}
+if(location.origin==='http://127.0.0.1:8787'){
+ fetch('/config').then(r=>r.json()).then(config=>{
+  gemini=config.gemini===true;
+  if(!pending&&!listening)statusText();
+ }).catch(()=>{});
+}
+function localCommand(text){
+ const s=text.toLowerCase().replace(/\s/g,'');
+ if(/อย่า|ไม่ต้อง|ยกเลิก/.test(s))return {action:'cancel'};
+ if(/หน้าแรก|หน้าหลัก|หน้าโฮม/.test(s))return {action:'home'};
+ if(/แอปทั้งหมด|แอพทั้งหมด/.test(s))return {action:'apps'};
+ const map=/แผนที่|นำทาง|แมพ|แมป|maps?/.test(s);
+ const music=/เพลง|spotify|สปอติฟาย/.test(s);
+ if(/แบ่งจอ|แบ่งหน้าจอ|แบ่งครึ่ง|50[:/]?50|40[:/]?60/.test(s)||map&&music)
+  return {action:/ครึ่ง|50[:/]?50/.test(s)?'half':'split'};
+ if(/(^|[^เ])ปิดเสียง|เงียบ/.test(s))return {action:'volume',value:0};
+ if(/เสียง|แสง|สว่าง/.test(s)){
+  const light=/แสง|สว่าง/.test(s),number=s.match(/\d+/);
+  const direction=/ลด|เบา|หรี่/.test(s)?-1:/เพิ่ม|ดังขึ้น/.test(s)?1:0;
+  const value=number?Number(number[0]):light?10:1;
+  const absolute=/เหลือ|เป็น|ที่|%|เปอร์เซ็นต์/.test(s)||!direction;
+  if(direction||number)return {action:light?'brightness':'volume',value:absolute?value:value*direction,relative:!absolute};
+ }
+ if(/หยุดเพลง|พักเพลง|หยุดเล่น|(^|[^เ])ปิดเพลง|pause/.test(s))return {action:'pause'};
+ if(/เพลงถัดไป|เพลงต่อไป|เปลี่ยนเพลง|ข้ามเพลง|next/.test(s))return {action:'next'};
+ if(/เพลงก่อน|เพลงที่แล้ว|ย้อนเพลง/.test(s))return {action:'previous'};
+ if(map)return {action:'map',query:s.split(/นำทางไป|พาไป|แผนที่ไป/)[1]||''};
+ if(music&&/เปิด|เล่น|ฟัง|spotify/.test(s))return {action:'music',query:text.split(/เพลง/)[1]?.trim()||''};
+ return null;
+}
+function execute({action,value,relative,query=''}){
+ switch(action){
+  case 'cancel':return 'ยกเลิกแล้ว';
+  case 'home':goHome();return 'กลับหน้าหลักแล้ว';
+  case 'apps':page('#drawer');return 'แอปทั้งหมด';
+  case 'half':case 'split':
+   shown=['music','map'];previous=layout=action==='half'?1:0;render();
+   return layout?'แบ่งจอ 50:50':'แบ่งจอ 40:60';
+  case 'map':
+   openPanel('map');return query?`แผนที่จำลอง • ${query}`:'เปิดแผนที่จำลองแล้ว';
+  case 'music':{
+   openPanel('music');
+   const match=tracks.findIndex(([name,artist])=>[name,artist].some(v=>query.toLowerCase().includes(v.toLowerCase())));
+   if(match>=0)changeTrack(match-index);
+   if(!playing)$('.play').click();
+   return query&&match<0?`ค้นหาเพลงจำลอง • ${query}`:`เพลงจำลอง • ${tracks[index][0]}`;
+  }
+  case 'pause':if(playing)$('.play').click();return 'พักเพลงแล้ว';
+  case 'next':case 'previous':
+   $(action==='next'?'#forward':'#prev').click();return tracks[index][0];
+  case 'brightness':case 'volume':
+   if(!Number.isInteger(value))break;
+   (action==='volume'?volume:brightness)(value,!relative);
+   return $('#toast').textContent;
+ }
+ return 'ไม่เข้าใจคำสั่ง ลองพูดอีกครั้ง';
+}
+async function runCommand(text){
+ text=text.trim().slice(0,200);
+ if(!text||pending)return;
+ let command=localCommand(text);
+ if(!command&&gemini){
+  const request=new AbortController();
+  pending=request;statusText('Gemini กำลังประมวลผล…');
+  const timer=setTimeout(()=>request.abort(),12000);
+  try{
+   const response=await fetch('/command',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text}),signal:request.signal});
+   if(!response.ok)throw Error();
+   command=await response.json();
+  }catch{
+   if(pending===request){pending=null;statusText('ติดต่อ Gemini ไม่ได้')}
+   return;
+  }finally{clearTimeout(timer)}
+  if(pending!==request)return;
+  pending=null;
+ }
+ statusText(execute(command||{}));
+}
+function stopVoice(){
+ const session=listening;
+ listening=null;session?.abort();
+ pending?.abort();pending=null;
+ mic.setAttribute('aria-pressed','false');statusText();
+}
+function typeCommand(reason='พิมพ์คำสั่ง'){
+ stopVoice();
+ const examples=['เปิดแผนที่','เปิดเพลง','แบ่งจอ 50:50','เพิ่มเสียง 5 ระดับ'];
+ menu(reason,examples,i=>runCommand(examples[i]));
+ const choices=$('#choices');
+ choices.insertAdjacentHTML('afterbegin','<form id="command"><input required maxlength="200" aria-label="คำสั่ง" placeholder="ลองพิมพ์ “ลดแสงเหลือ 30%”"><button>ส่ง</button></form>');
+ const note=document.createElement('small');
+ note.textContent=gemini?'คำสั่งที่เครื่องไม่รู้จักจะส่งเป็นข้อความให้ Gemini':'โหมดจำลอง • ใช้คำสั่งพื้นฐานโดยไม่ต้องมี Gemini';
+ choices.append(note);
+ $('#command').onsubmit=e=>{
+  e.preventDefault();const text=$('#command input').value.trim();
+  if(text){modal.close();runCommand(text)}
+ };
+ $('#command input').focus();
+}
+$('#keyboard').onclick=()=>typeCommand();
+mic.onclick=()=>{
+ if(listening||pending)return stopVoice();
+ if(!Speech)return typeCommand('เบราว์เซอร์ไม่รองรับเสียง');
+ try{
+  const session=new Speech();
+  listening=session;session.lang='th-TH';
+  mic.setAttribute('aria-pressed','true');statusText('กำลังฟัง… แตะเพื่อยกเลิก');
+  session.onresult=e=>{
+   if(listening!==session)return;
+   stopVoice();runCommand(e.results[0][0].transcript);
+  };
+  session.onerror=e=>{
+   if(listening!==session)return;
+   typeCommand(e.error==='not-allowed'?'ไม่อนุญาตให้ใช้ไมค์':'รับเสียงไม่ได้ ลองพิมพ์แทน');
+  };
+  session.onend=()=>{if(listening===session)stopVoice()};
+  session.start();
+ }catch{typeCommand('ไม่สามารถเปิดไมค์ได้')}
+};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stopVoice()});
+goHome();
+clock();setInterval(clock,15000);
+setInterval(()=>{
+ if(!playing)return;
+ if(+seek.value>=+seek.max){
+  if($('#repeat').classList.contains('on'))seek.value=0;
+  else $('#forward').click();
+ }else seek.value++;
+ seek.oninput();
+},1000);
+</script>
+</body>
+</html>

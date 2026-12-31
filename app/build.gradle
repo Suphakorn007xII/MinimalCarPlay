@@ -1,0 +1,17 @@
+plugins {
+    id 'com.android.application' version '8.7.3'
+}
+android {
+    namespace 'th.tq.car'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'th.tq.car'
+        minSdk 26
+        targetSdk 33
+        versionCode 1
+        versionName '0.1.0'
+    }
+}
+dependencies {
+    implementation 'org.osmdroid:osmdroid-android:6.1.20'
+}
