@@ -590,7 +590,7 @@ public final class HomeActivity extends Activity {
         add(body,button(name,click),-1,68);add(body,new View(this),-1,12);
     }
     void updateWakeLabel() {
-        if(wakeLabel!=null) wakeLabel.setText("เรียก “เฮ้ เจมินี”  •  "+(voice.speech.wake()?"เปิด":"ปิด")
+        if(wakeLabel!=null) wakeLabel.setText("เรียก “เฮ้ ปาเจโร่”  •  "+(voice.speech.wake()?"เปิด":"ปิด")
                 +"  •  "+voice.speech.status());
     }
     private void settings(int tab) {
@@ -660,7 +660,7 @@ public final class HomeActivity extends Activity {
             wakeLabel=button("",v->voice.speech.toggle());
             updateWakeLabel();add(body,wakeLabel,-1,64);
             add(body,new View(this),-1,10);
-            add(body,text("พูด “เจมินี” รอเสียงบี๊บ แล้วพูด “เพลงถัดไป” • เฉพาะหน้า Launcher",18,null),-1,46);
+            add(body,text("พูด “ปาเจโร่” รอเสียงบี๊บ แล้วพูด “เพลงถัดไป” • เฉพาะหน้า Launcher",18,null),-1,46);
             option(body,"บริการรับเสียง  •  "+(prefs.getBoolean("systemSpeech",false)?"Android เริ่มต้น":"อัตโนมัติ (ในเครื่องก่อน)"),v->{
                 voice.speech.switchEngine();settings(3);
             });

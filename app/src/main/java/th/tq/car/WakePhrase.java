@@ -6,7 +6,7 @@ import java.util.regex.Pattern;
 
 final class WakePhrase {
     private static final String GAP="[\\s,.:!?…\\-\\u200B]*";
-    private static final String NAME="(?:เจ(?:็?ม)?\\s*ม[ิี]\\s*(?:นี่|นี|นิ|นาย|ไนท์|ไน|นัย)|gemini(?![a-z]))";
+    private static final String NAME="(?:ปา\\s*เจ\\s*โร่?|pajero)(?![a-z0-9])";
     private static final Pattern PREFIX=Pattern.compile(
         "^"+GAP+"(?:เฮ้ย?|เฮ|เฮย์|เฮ่|hey|เรียก|โอเค|ok(?:ay)?)"+GAP+NAME+GAP,
         Pattern.CASE_INSENSITIVE);

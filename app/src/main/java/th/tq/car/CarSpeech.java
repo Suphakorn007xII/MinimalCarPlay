@@ -103,8 +103,8 @@ final class CarSpeech {
     void toggle() {
         if(wake()) { setWake(false);return; }
         if(!available()) { a.message("เปิดบริการรู้จำเสียงของ Android และภาษาไทยก่อน");return; }
-        new AlertDialog.Builder(a).setTitle("เปิดโหมด “เฮ้ เจมินี” ?")
-            .setMessage("พูด “เจมินี” แล้วรอเสียงตอบรับ หรือพูด “เฮ้ เจมินี เพลงถัดไป” ในครั้งเดียว ระบบฟังเป็นช่วงเฉพาะเมื่อ Launcher อยู่ด้านหน้า Android อาจส่งเสียงไปประมวลผลออนไลน์และทำให้เพลงเบาลง บางคำสั่งจะส่งให้ Gemini หากตั้งคีย์ไว้")
+        new AlertDialog.Builder(a).setTitle("เปิดโหมด “เฮ้ ปาเจโร่” ?")
+            .setMessage("พูด “ปาเจโร่” แล้วรอเสียงตอบรับ หรือพูด “เฮ้ ปาเจโร่ เพลงถัดไป” ในครั้งเดียว ระบบฟังเป็นช่วงเฉพาะเมื่อ Launcher อยู่ด้านหน้า Android อาจส่งเสียงไปประมวลผลออนไลน์และทำให้เพลงเบาลง บางคำสั่งจะส่งให้ Gemini หากตั้งคีย์ไว้")
             .setPositiveButton("เปิดใช้งาน",(d,i)->{
                 if(permitted()) setWake(true);else permission(true);
             }).setNegativeButton("ยกเลิก",null).show();
@@ -236,7 +236,7 @@ final class CarSpeech {
                     handler.removeCallbacks(watchdog);
                     handler.postDelayed(watchdog,20000);
                     label.setTextColor(command?0xff86f5bf:0xff93d9ff);
-                    label.setText(command?"พูดคำสั่งได้เลย":"ฟัง “เฮ้ เจมินี”");
+                    label.setText(command?"พูดคำสั่งได้เลย":"ฟัง “เฮ้ ปาเจโร่”");
                     a.updateWakeLabel();
                     if(command) cue();
                 }
@@ -248,7 +248,7 @@ final class CarSpeech {
                     List<String> lines=partial.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                     if(lines!=null && !lines.isEmpty() && WakePhrase.command(lines.get(0))!=null) {
                         heardWake=true;
-                        label.setText("เจมินี • ฟังอยู่");
+                        label.setText("ปาเจโร่ • ฟังอยู่");
                     }
                 }
                 public void onRmsChanged(float rms) {}

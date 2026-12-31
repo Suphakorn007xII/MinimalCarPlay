@@ -8,18 +8,20 @@ import org.json.JSONObject;
 // Run with -ea and org.json on the classpath; an optional argument is an OSRM response.
 public final class NavigationCheck {
     public static void main(String[] args) throws Exception {
-        assert "นำทางไปสยาม".equals(WakePhrase.command("เฮ้ เจมินี นำทางไปสยาม"));
-        assert "เพิ่มเสียง".equals(WakePhrase.command("เฮ้เจมินี่เพิ่มเสียง"));
-        assert "".equals(WakePhrase.command("Hey Gemini!"));
-        assert WakePhrase.command("อย่าเพิ่งเรียก เฮ้ เจมินี") == null;
+        assert "นำทางไปสยาม".equals(WakePhrase.command("เฮ้ ปาเจโร่ นำทางไปสยาม"));
+        assert "เพิ่มเสียง".equals(WakePhrase.command("เฮ้ปาเจโร่เพิ่มเสียง"));
+        assert "".equals(WakePhrase.command("Hey Pajero!"));
+        assert WakePhrase.command("อย่าเพิ่งเรียก เฮ้ ปาเจโร่") == null;
         assert WakePhrase.command("เปิดเพลง") == null;
-        assert "เปิดคู่จอ".equals(WakePhrase.command("เฮ้, เจ มิ นี เปิดคู่จอ"));
-        assert "เพลงถัดไป".equals(WakePhrase.command("โอเค เจมิไน เพลงถัดไป"));
-        assert "".equals(WakePhrase.command("เจมินี"));
-        assert "".equals(WakePhrase.command("เจมินาย"));
-        assert WakePhrase.command("Gemini เปิดเพลง")==null;
-        assert WakePhrase.command("Hey GeminiDev")==null;
-        assert "".equals(WakePhrase.result(Arrays.asList("เฮ้เจมี","Hey Gemini ปิดเสียง"),false));
+        assert "เปิดคู่จอ".equals(WakePhrase.command("เฮ้, ปา เจ โร่ เปิดคู่จอ"));
+        assert "เพลงถัดไป".equals(WakePhrase.command("โอเค ปาเจโร เพลงถัดไป"));
+        assert "".equals(WakePhrase.command("ปาเจโร่"));
+        assert "".equals(WakePhrase.command("ปาเจโร"));
+        assert "พักเพลง".equals(WakePhrase.command("เฮ้ PAJERO พักเพลง"));
+        assert WakePhrase.command("เฮ้ เจมินี เปิดเพลง")==null;
+        assert WakePhrase.command("ปาเจโร่ สปอร์ต")==null;
+        assert WakePhrase.command("Hey PajeroDev")==null;
+        assert "".equals(WakePhrase.result(Arrays.asList("เฮ้ปา","Hey Pajero ปิดเสียง"),false));
         assert WakePhrase.result(Arrays.asList("เปิดเพลง","เพลงต่อไป"),false)==null;
         assert "เปิดเพลง".equals(WakePhrase.result(Arrays.asList("เปิดเพลง","เพลงต่อไป"),true));
 
