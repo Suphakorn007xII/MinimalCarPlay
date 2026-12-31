@@ -44,11 +44,6 @@ abstract class MapBase {
             .setNegativeButton("ยกเลิก",null).show();
     }
 
-    void start(String query) {
-        if(query.isEmpty()) { a.open("Maps");return; }
-        navigate(query);
-    }
-
     final void navigate(String input) {
         TripTarget target;
         try { target=new TripTarget(input); }

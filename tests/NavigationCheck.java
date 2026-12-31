@@ -2,6 +2,7 @@ package th.tq.car;
 
 import java.nio.file.Files;
 import java.nio.file.Paths;
+import java.util.Arrays;
 import org.json.JSONObject;
 
 // Run with -ea and org.json on the classpath; an optional argument is an OSRM response.
@@ -12,6 +13,15 @@ public final class NavigationCheck {
         assert "".equals(WakePhrase.command("Hey Gemini!"));
         assert WakePhrase.command("อย่าเพิ่งเรียก เฮ้ เจมินี") == null;
         assert WakePhrase.command("เปิดเพลง") == null;
+        assert "เปิดคู่จอ".equals(WakePhrase.command("เฮ้, เจ มิ นี เปิดคู่จอ"));
+        assert "เพลงถัดไป".equals(WakePhrase.command("โอเค เจมิไน เพลงถัดไป"));
+        assert "".equals(WakePhrase.command("เจมินี"));
+        assert "".equals(WakePhrase.command("เจมินาย"));
+        assert WakePhrase.command("Gemini เปิดเพลง")==null;
+        assert WakePhrase.command("Hey GeminiDev")==null;
+        assert "".equals(WakePhrase.result(Arrays.asList("เฮ้เจมี","Hey Gemini ปิดเสียง"),false));
+        assert WakePhrase.result(Arrays.asList("เปิดเพลง","เพลงต่อไป"),false)==null;
+        assert "เปิดเพลง".equals(WakePhrase.result(Arrays.asList("เปิดเพลง","เพลงต่อไป"),true));
 
         DrivingRoute r=new DrivingRoute(new JSONObject("{routes:[{duration:180,legs:[{steps:["+
             "{maneuver:{type:'depart'},geometry:{coordinates:[[100,13],[100.001,13]]}},"+

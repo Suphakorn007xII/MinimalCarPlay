@@ -4,9 +4,12 @@ import android.Manifest;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.media.AudioManager;
+import android.media.ToneGenerator;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
+import android.os.SystemClock;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
@@ -20,10 +23,14 @@ final class CarSpeech {
     private final Voice voice;
     private final Handler handler=new Handler();
     private final Runnable retry=this::listenForWake;
-    private final Runnable watchdog=()->failure(SpeechRecognizer.ERROR_SPEECH_TIMEOUT);
+    private final Runnable watchdog=this::timedOut;
     private SpeechRecognizer recognizer;
     private boolean foreground,commandMode,localFailed,waitingPermission,enableAfterGrant,thinking;
-    private int failures,generation;
+    private int failures,generation,earlyStops;
+    private long started;
+    private boolean offline,ready,heardWake;
+    private String lastIssue="";
+    private ToneGenerator tone;
     final TextView label;
 
     CarSpeech(HomeActivity home,Voice owner) {
@@ -33,15 +40,42 @@ final class CarSpeech {
     }
 
     private boolean local() {
-        return !localFailed && Build.VERSION.SDK_INT>=31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(a);
+        return !a.prefs.getBoolean("systemSpeech",false) && !localFailed &&
+                Build.VERSION.SDK_INT>=31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(a);
     }
     boolean available() { return SpeechRecognizer.isRecognitionAvailable(a) || local(); }
     boolean wake() { return a.prefs.getBoolean("handsFree",false); }
     private boolean permitted() { return a.checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED; }
 
+    void switchEngine() {
+        boolean system=!a.prefs.getBoolean("systemSpeech",false);
+        if(system && !SpeechRecognizer.isRecognitionAvailable(a)) {
+            a.message("ไม่มีบริการรับเสียงเริ่มต้นของ Android");return;
+        }
+        a.prefs.edit().putBoolean("systemSpeech",system).apply();
+        localFailed=false;failures=0;lastIssue="";
+        reset();idle();schedule(500);
+    }
+
     private void idle() {
         label.setTextColor(0xffeef4ff);
-        label.setText(thinking?"Gemini กำลังคิด…":voice.enabled()?"ถาม Gemini":"สั่งงานด้วยเสียง");
+        label.setText(thinking?"Gemini กำลังคิด…":wake()?"รอเปิดไมค์…":voice.enabled()?"ถาม Gemini":"สั่งงานด้วยเสียง");
+    }
+
+    String status() {
+        if(!permitted()) return "ยังไม่มีสิทธิ์ไมค์";
+        if(!available()) return "ไม่พบบริการรับเสียง";
+        if(!wake()) return "ไมค์ได้รับอนุญาต";
+        if(thinking) return "กำลังประมวลผล";
+        if(ready) return commandMode?"ฟังคำสั่งอยู่":offline?"รอคำปลุก • ในเครื่อง":"รอคำปลุก • ระบบ";
+        return lastIssue.isEmpty()?"กำลังเตรียมไมค์":lastIssue;
+    }
+
+    private void cue() {
+        try {
+            if(tone==null) tone=new ToneGenerator(AudioManager.STREAM_MUSIC,55);
+            tone.startTone(ToneGenerator.TONE_PROP_ACK,140);
+        } catch(RuntimeException unavailable) { /* Some head units have no tone output. */ }
     }
 
     void processing(boolean running) {
@@ -52,6 +86,8 @@ final class CarSpeech {
 
     void resume() {
         foreground=true;
+        if(recognizer!=null) return;
+        a.updateWakeLabel();
         if(waitingPermission && permitted()) {
             waitingPermission=false;
             if(enableAfterGrant) setWake(true);
@@ -61,13 +97,14 @@ final class CarSpeech {
 
     void pause() {
         foreground=false;reset();
+        if(tone!=null) { tone.release();tone=null; }
     }
 
     void toggle() {
         if(wake()) { setWake(false);return; }
-        if(!available()) { a.message("ไม่พบบริการถอดเสียงภาษาไทย");return; }
+        if(!available()) { a.message("เปิดบริการรู้จำเสียงของ Android และภาษาไทยก่อน");return; }
         new AlertDialog.Builder(a).setTitle("เปิดโหมด “เฮ้ เจมินี” ?")
-            .setMessage("ไมค์จะฟังเป็นช่วง ๆ ขณะ Launcher อยู่ด้านหน้า บริการถอดเสียง Android อาจส่งเสียงไปประมวลผลออนไลน์และทำให้เพลงเบาลง เมื่อได้ยินคำปลุก ระบบจะใช้คำสั่งที่ตามมา บางคำสั่งจะส่งให้ Gemini หากตั้งคีย์ไว้")
+            .setMessage("พูด “เจมินี” แล้วรอเสียงตอบรับ หรือพูด “เฮ้ เจมินี เพลงถัดไป” ในครั้งเดียว ระบบฟังเป็นช่วงเฉพาะเมื่อ Launcher อยู่ด้านหน้า Android อาจส่งเสียงไปประมวลผลออนไลน์และทำให้เพลงเบาลง บางคำสั่งจะส่งให้ Gemini หากตั้งคีย์ไว้")
             .setPositiveButton("เปิดใช้งาน",(d,i)->{
                 if(permitted()) setWake(true);else permission(true);
             }).setNegativeButton("ยกเลิก",null).show();
@@ -75,7 +112,7 @@ final class CarSpeech {
 
     private void setWake(boolean enabled) {
         a.prefs.edit().putBoolean("handsFree",enabled).apply();
-        reset();failures=0;idle();a.updateWakeLabel();
+        reset();failures=0;lastIssue="";idle();a.updateWakeLabel();
         if(enabled) schedule(550);
     }
 
@@ -108,89 +145,156 @@ final class CarSpeech {
     private void listenForWake() {
         if(!foreground || !wake() || thinking) return;
         if(!a.hasWindowFocus()) { schedule(750);return; }
-        if(!permitted() || !available()) { setWake(false);a.message("ตรวจสิทธิ์ไมค์และบริการรับเสียง");return; }
+        if(!permitted()) { failure(SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS);return; }
+        if(!available()) { failure(SpeechRecognizer.ERROR_CLIENT);return; }
         start(false);
     }
 
     private void reset() {
         generation++;
+        ready=false;heardWake=false;
         handler.removeCallbacks(retry);
         handler.removeCallbacks(watchdog);
         if(recognizer!=null) {
-            recognizer.cancel();recognizer.destroy();recognizer=null;
+            try { recognizer.cancel(); } catch(RuntimeException ignored) { }
+            try { recognizer.destroy(); } catch(RuntimeException ignored) { }
+            recognizer=null;
         }
+    }
+
+    private void followUp() {
+        reset();
+        int next=generation;
+        label.setText("รอเสียงตอบรับ…");
+        handler.postDelayed(()->{
+            if(generation!=next || !foreground) return;
+            if(a.hasWindowFocus()) start(true);
+            else { idle();schedule(500); }
+        },250);
+    }
+
+    private void timedOut() {
+        if(heardWake && !commandMode) { followUp();return; }
+        if(!ready && fallback()) return;
+        failure(ready?SpeechRecognizer.ERROR_SPEECH_TIMEOUT:SpeechRecognizer.ERROR_CLIENT);
+    }
+
+    private boolean fallback() {
+        if(!offline || !SpeechRecognizer.isRecognitionAvailable(a)) return false;
+        localFailed=true;
+        start(commandMode);
+        return true;
     }
 
     private void start(boolean command) {
         reset();
         if(!foreground) return;
+        started=SystemClock.elapsedRealtime();
         commandMode=command;
         final int id=generation;
-        boolean offline=local();
+        offline=local();
         try {
             recognizer=offline?SpeechRecognizer.createOnDeviceSpeechRecognizer(a):
                     SpeechRecognizer.createSpeechRecognizer(a);
-            label.setTextColor(command?0xff86f5bf:0xff93d9ff);
-            label.setText(command?"กำลังฟัง…":"ฟัง “เฮ้ เจมินี”");
+            label.setTextColor(0xffeed59c);
+            label.setText("กำลังเปิดไมค์…");
             recognizer.setRecognitionListener(new RecognitionListener() {
                 public void onResults(Bundle results) {
                     if(id!=generation) return;
-                    List<String> lines=results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                    String input=lines==null || lines.isEmpty()?"":lines.get(0).trim();
-                    String tail=WakePhrase.command(input);
-                    reset();failures=0;idle();
-                    if(!command && tail==null) { schedule(350);return; }
-                    if(tail!=null && tail.isEmpty()) {
-                        label.setText("พูดคำสั่งได้เลย");
-                        handler.postDelayed(()->{ if(generation==id+1 && foreground) start(true); },400);
-                        return;
+                    List<String> lines=results==null?null:results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                    String text=WakePhrase.result(lines,command);
+                    if(text==null && lines!=null && !lines.isEmpty() && !command && !heardWake) {
+                        reset();failures=0;idle();schedule(250);return;
                     }
-                    String text=tail==null?input:tail;
-                    if(!text.isEmpty() && a.hasWindowFocus()) {
+                    if(text==null) { onError(SpeechRecognizer.ERROR_NO_MATCH);return; }
+                    if(text.isEmpty()) { followUp();return; }
+                    reset();failures=0;idle();
+                    if(a.hasWindowFocus()) {
+                        if(!command) cue();
                         a.message(text);voice.run(text);
                     }
-                    schedule(900);
+                    schedule(600);
                 }
                 public void onError(int code) {
                     if(id!=generation) return;
-                    if(offline && (code==SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED ||
-                            code==SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE || code==SpeechRecognizer.ERROR_CLIENT)) {
-                        localFailed=true;
-                        if(SpeechRecognizer.isRecognitionAvailable(a)) { start(command);return; }
-                    }
+                    if(code==SpeechRecognizer.ERROR_NO_MATCH || code==SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
+                        if(!command && heardWake) { followUp();return; }
+                        // A broken provider can immediately return "silence" without opening the mic.
+                        if(SystemClock.elapsedRealtime()-started<800) {
+                            if(++earlyStops>=3) {
+                                if(!fallback()) failure(SpeechRecognizer.ERROR_CLIENT);
+                                return;
+                            }
+                        } else earlyStops=0;
+                    } else if(code!=SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS &&
+                            code!=SpeechRecognizer.ERROR_TOO_MANY_REQUESTS && fallback()) return;
                     failure(code);
                 }
-                public void onReadyForSpeech(Bundle params) {}
-                public void onBeginningOfSpeech() {}
+                public void onReadyForSpeech(Bundle params) {
+                    if(id!=generation || ready) return;
+                    ready=true;lastIssue="";
+                    handler.removeCallbacks(watchdog);
+                    handler.postDelayed(watchdog,20000);
+                    label.setTextColor(command?0xff86f5bf:0xff93d9ff);
+                    label.setText(command?"พูดคำสั่งได้เลย":"ฟัง “เฮ้ เจมินี”");
+                    a.updateWakeLabel();
+                    if(command) cue();
+                }
+                public void onBeginningOfSpeech() {
+                    if(id==generation) label.setText("ได้ยินเสียง…");
+                }
+                public void onPartialResults(Bundle partial) {
+                    if(id!=generation || command || partial==null) return;
+                    List<String> lines=partial.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                    if(lines!=null && !lines.isEmpty() && WakePhrase.command(lines.get(0))!=null) {
+                        heardWake=true;
+                        label.setText("เจมินี • ฟังอยู่");
+                    }
+                }
                 public void onRmsChanged(float rms) {}
                 public void onBufferReceived(byte[] data) {}
                 public void onEndOfSpeech() {}
-                public void onPartialResults(Bundle partial) {}
                 public void onEvent(int event,Bundle data) {}
             });
             Intent intent=new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE,"th-TH")
-                .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,1);
-            handler.postDelayed(watchdog,20000);
+                .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS,true)
+                .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,5);
+            handler.postDelayed(watchdog,8000);
             recognizer.startListening(intent);
         } catch(RuntimeException unavailable) {
-            if(offline && SpeechRecognizer.isRecognitionAvailable(a)) { localFailed=true;start(command); }
-            else failure(SpeechRecognizer.ERROR_CLIENT);
+            if(!fallback()) failure(SpeechRecognizer.ERROR_CLIENT);
         }
     }
 
     private void failure(int code) {
         reset();idle();
         boolean silence=code==SpeechRecognizer.ERROR_NO_MATCH || code==SpeechRecognizer.ERROR_SPEECH_TIMEOUT;
-        if(silence) failures=0;
-        else failures++;
-        if(failures>=3 || code==SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
-            setWake(false);
-            a.message("หยุดรับเสียง • ตรวจไมโครโฟนและภาษาไทย ("+code+")");
+        if(silence) {
+            failures=0;
+            if(commandMode) a.message("ไม่ได้ยินคำสั่ง ลองเรียกใหม่");
+            schedule(400);
             return;
         }
-        if(commandMode) a.message(silence?"ไม่ได้ยินคำสั่ง":"บริการรับเสียงขัดข้อง ("+code+")");
-        schedule(silence?600:failures*4000L);
+        failures=Math.min(6,failures+1);
+        switch(code) {
+            case SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS: lastIssue="ตรวจสิทธิ์ไมค์";break;
+            case SpeechRecognizer.ERROR_AUDIO:
+            case SpeechRecognizer.ERROR_RECOGNIZER_BUSY: lastIssue="ไมค์ไม่พร้อม";break;
+            case SpeechRecognizer.ERROR_NETWORK:
+            case SpeechRecognizer.ERROR_NETWORK_TIMEOUT: lastIssue="ตรวจอินเทอร์เน็ต";break;
+            case SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED:
+            case SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE: lastIssue="ตรวจภาษาไทย";break;
+            default: lastIssue="บริการเสียง ("+code+")";
+        }
+        if(commandMode || failures==1) a.message(lastIssue);
+        if(!wake()) return;
+        label.setTextColor(0xffffc670);
+        label.setText(lastIssue);
+        a.updateWakeLabel();
+        if(code==SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) return;
+        long delay=code==SpeechRecognizer.ERROR_TOO_MANY_REQUESTS?60000:Math.min(30000,1000L<<failures);
+        schedule(delay);
     }
 }

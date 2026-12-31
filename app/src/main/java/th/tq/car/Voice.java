@@ -204,6 +204,8 @@ final class Voice {
         if(s.matches("(เปิด)?(googlemaps?|กูเกิลแมป|กูเกิลแมพ)")) { a.fullPanel("Maps");return; }
         if(s.contains("แผนที่เต็มจอ")) { a.fullPanel("Maps");return; }
         if(s.contains("เพลงเต็มจอ")) { a.fullPanel("เพลง");return; }
+        if(s.matches("(เปิด|กลับ|กลับไป|ไป)?(หน้า)?คู่จอ(หน่อย|ครับ|ค่ะ)?")) { a.fullPanel("split");return; }
+        if(s.matches("(กลับ|กลับไป|เปิด|ดู)(หน้า)?(นำทาง|เส้นทางสด|การนำทาง)")) { a.mapResumeTrip();return; }
         if(s.matches(".*(?<!เ)ปิดเสียง.*")) { a.change(true,0,false);return; }
         if(s.contains("เล่นต่อ") || s.contains("เล่นเพลงต่อ")) { a.media.key(KeyEvent.KEYCODE_MEDIA_PLAY);return; }
         if(s.contains("แบ่งจอ") || s.contains("แบ่งหน้าจอ") || s.contains("แบ่งครึ่ง") ||
@@ -223,7 +225,7 @@ final class Voice {
         if(s.contains("เพลงถัด")||s.contains("เพลงต่อไป")||s.contains("ข้ามเพลง")) { execute("next","");return; }
         if(s.contains("เพลงก่อน")||s.contains("ย้อนเพลง")) { execute("previous","");return; }
         if(s.matches(".*(หยุดเพลง|พักเพลง|หยุดเล่น|(?<!เ)ปิดเพลง).*")) { execute("pause","");return; }
-        if(!enabled()) { localSearch(text);return; }
+        if(!enabled() || s.matches("^(นำทางไป|พาผมไป|พาฉันไป|พาไป|เปิดแผนที่ไป).+")) { localSearch(text);return; }
         final int revision=keyRevision;
         busy=true;speech.processing(true);
         new Thread(()->{
@@ -263,7 +265,7 @@ final class Voice {
             case "home":a.home();break;
             case "apps":a.drawer();break;
             case "map":
-                a.directions(query);
+                a.voiceDirections(query);
                 break;
             case "music":
                 String player=a.musicName();
