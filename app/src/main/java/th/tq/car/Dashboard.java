@@ -20,7 +20,7 @@ final class Dashboard {
     private final HomeActivity a;
     final FrameLayout view;
     private final ImageView backdrop,play;
-    private final TextView title,artist;
+    private final TextView title;
     private final LinearLayout apps;
     private int request;
 
@@ -46,18 +46,16 @@ final class Dashboard {
         player.setBackground(a.bg(0xe00b2539));
         ImageView previous=a.image(R.drawable.next,"ก่อนหน้า",v->a.media.key(KeyEvent.KEYCODE_MEDIA_PREVIOUS));
         previous.setRotation(180);
-        a.add(player,previous,68,76);
+        title=a.text("เพลง / Bluetooth",22,v->a.media.openInfo());
+        title.setSingleLine(false);
+        title.setMaxLines(2);
+        title.setPadding(a.p(14),0,a.p(4),0);
+        a.flex(player,title,1);
+        a.add(player,previous,68,90);
         play=a.image(R.drawable.play,"เล่นหรือพัก",v->a.media.key(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE));
-        a.add(player,play,66,72);
-        LinearLayout info=a.column();
-        title=a.text("เพลง",23,null);
-        artist=a.text("",17,null);
-        artist.setTextColor(0xff9edbea);
-        a.add(info,title,-1,40);
-        a.add(info,artist,-1,32);
-        info.setOnClickListener(v->a.fullPanel("เพลง"));
-        a.flex(player,info,1);
-        a.add(player,a.image(R.drawable.next,"ถัดไป",v->a.media.key(KeyEvent.KEYCODE_MEDIA_NEXT)),68,76);
+        play.setBackground(a.bg(0xff14586a));
+        a.add(player,play,72,72);
+        a.add(player,a.image(R.drawable.next,"ถัดไป",v->a.media.key(KeyEvent.KEYCODE_MEDIA_NEXT)),68,90);
         a.flex(bottom,player,39);
         a.flex(bottom,new View(a),18);
         apps=a.row();
@@ -67,9 +65,9 @@ final class Dashboard {
         if(uri!=null) load(Uri.parse(uri));
     }
 
-    void song(CharSequence track,CharSequence by,boolean playing) {
+    void song(CharSequence track,boolean playing) {
         title.setText(track);
-        artist.setText(by);
+        play.setContentDescription(playing?"พักเพลง":"เล่นเพลง");
         play.setImageResource(playing?R.drawable.pause:R.drawable.play);
     }
 

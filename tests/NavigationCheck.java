@@ -21,9 +21,25 @@ public final class NavigationCheck {
         assert WakePhrase.command("เฮ้ เจมินี เปิดเพลง")==null;
         assert WakePhrase.command("ปาเจโร่ สปอร์ต")==null;
         assert WakePhrase.command("Hey PajeroDev")==null;
-        assert "".equals(WakePhrase.result(Arrays.asList("เฮ้ปา","Hey Pajero ปิดเสียง"),false));
-        assert WakePhrase.result(Arrays.asList("เปิดเพลง","เพลงต่อไป"),false)==null;
-        assert "เปิดเพลง".equals(WakePhrase.result(Arrays.asList("เปิดเพลง","เพลงต่อไป"),true));
+        WakePhrase.Turn turn=new WakePhrase.Turn();
+        turn.begin(false);
+        assert turn.result(Arrays.asList("เฮ้ปา","Hey Pajero ปิดเสียง"),true)==WakePhrase.Step.WAIT;
+        assert turn.result(Arrays.asList("เฮ้ ปาเจโร่"),true)==WakePhrase.Step.TRIGGER;
+        assert turn.result(Arrays.asList("เฮ้ ปาเจโร่ เปิดเพลง"),false)==WakePhrase.Step.DROP;
+        turn.begin(true);
+        assert turn.ready() && !turn.ready();
+        assert turn.result(Arrays.asList("เฮ้ ปาเจโร่"),false)==WakePhrase.Step.DROP;
+        turn.begin(false);
+        assert turn.result(Arrays.asList("เฮ้ ปาเจโร่ เปิดเพลง"),false)==WakePhrase.Step.TRIGGER;
+        turn.begin(true);
+        assert turn.ready();
+        assert turn.result(Arrays.asList("เพลง"),true)==WakePhrase.Step.WAIT;
+        assert turn.result(Arrays.asList("เพลงถัดไป"),false)==WakePhrase.Step.ACCEPT;
+        assert turn.result(Arrays.asList("เพลงถัดไป"),false)==WakePhrase.Step.DROP;
+        turn.begin(false);
+        assert turn.result(Arrays.asList("เปิดเพลง","เฮ้ ปาเจโร่"),false)==WakePhrase.Step.DROP;
+        turn.begin(true);
+        assert turn.result(Arrays.asList("เปิดเพลง"),false)==WakePhrase.Step.DROP;
 
         DrivingRoute r=new DrivingRoute(new JSONObject("{routes:[{duration:180,legs:[{steps:["+
             "{maneuver:{type:'depart'},geometry:{coordinates:[[100,13],[100.001,13]]}},"+

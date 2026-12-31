@@ -12,7 +12,7 @@ final class WakePhrase {
         Pattern.CASE_INSENSITIVE);
     private static final Pattern NAME_ONLY=Pattern.compile("^"+GAP+NAME+GAP+"$",Pattern.CASE_INSENSITIVE);
 
-    // null means unrelated audio. An empty command opens one follow-up listening turn.
+    // Recognize a prefix, but never execute text captured during wake listening.
     static String command(String transcript) {
         if(transcript==null) return null;
         Matcher match=PREFIX.matcher(transcript);
@@ -20,14 +20,33 @@ final class WakePhrase {
         return NAME_ONLY.matcher(transcript).matches()?"":null;
     }
 
-    static String result(List<String> alternatives,boolean commandMode) {
-        if(alternatives==null || alternatives.isEmpty()) return null;
-        String first=alternatives.get(0);
-        String tail=command(first);
-        if(tail!=null) return tail;
-        if(commandMode) return first==null || first.trim().isEmpty()?null:first.trim();
-        // A less likely transcription may wake the assistant, but must not execute a guessed command.
-        for(int i=1;i<alternatives.size();i++) if(command(alternatives.get(i))!=null) return "";
-        return null;
+    enum Step { WAIT, TRIGGER, ACCEPT, DROP }
+
+    static final class Turn {
+        private boolean command,ready,finished;
+
+        void begin(boolean commandMode) {
+            command=commandMode;ready=false;finished=false;
+        }
+
+        boolean ready() {
+            if(ready || finished) return false;
+            ready=true;
+            return true;
+        }
+
+        Step result(List<String> alternatives,boolean partial) {
+            if(finished) return Step.DROP;
+            String text=alternatives==null || alternatives.isEmpty()?null:alternatives.get(0);
+            if(!command && WakePhrase.command(text)!=null) {
+                finished=true;
+                return Step.TRIGGER;
+            }
+            if(partial) return Step.WAIT;
+            finished=true;
+            if(!command || !ready || text==null || text.trim().isEmpty() || WakePhrase.command(text)!=null)
+                return Step.DROP;
+            return Step.ACCEPT;
+        }
     }
 }

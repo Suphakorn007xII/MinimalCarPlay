@@ -24,18 +24,20 @@ final class CarSpeech {
     private final Handler handler=new Handler();
     private final Runnable retry=this::listenForWake;
     private final Runnable watchdog=this::timedOut;
+    private final WakePhrase.Turn turn=new WakePhrase.Turn();
+    private final Runnable openCommand=()->openPending();
     private SpeechRecognizer recognizer;
     private boolean foreground,commandMode,localFailed,waitingPermission,enableAfterGrant,thinking;
     private int failures,generation,earlyStops;
     private long started;
-    private boolean offline,ready,heardWake;
+    private boolean offline,ready,pendingCommand;
     private String lastIssue="";
     private ToneGenerator tone;
     final TextView label;
 
     CarSpeech(HomeActivity home,Voice owner) {
         a=home;voice=owner;
-        label=a.text("",18,v->tap());
+        label=a.text("",17,null);
         idle();
     }
 
@@ -74,7 +76,7 @@ final class CarSpeech {
     private void cue() {
         try {
             if(tone==null) tone=new ToneGenerator(AudioManager.STREAM_MUSIC,55);
-            tone.startTone(ToneGenerator.TONE_PROP_ACK,140);
+            tone.startTone(ToneGenerator.TONE_PROP_BEEP,90);
         } catch(RuntimeException unavailable) { /* Some head units have no tone output. */ }
     }
 
@@ -86,12 +88,12 @@ final class CarSpeech {
 
     void resume() {
         foreground=true;
-        if(recognizer!=null) return;
+        if(recognizer!=null || pendingCommand) return;
         a.updateWakeLabel();
         if(waitingPermission && permitted()) {
             waitingPermission=false;
             if(enableAfterGrant) setWake(true);
-            else start(true);
+            else followUp();
         } else if(!waitingPermission) { idle();schedule(600); }
     }
 
@@ -104,7 +106,7 @@ final class CarSpeech {
         if(wake()) { setWake(false);return; }
         if(!available()) { a.message("เปิดบริการรู้จำเสียงของ Android และภาษาไทยก่อน");return; }
         new AlertDialog.Builder(a).setTitle("เปิดโหมด “เฮ้ ปาเจโร่” ?")
-            .setMessage("พูด “ปาเจโร่” แล้วรอเสียงตอบรับ หรือพูด “เฮ้ ปาเจโร่ เพลงถัดไป” ในครั้งเดียว ระบบฟังเป็นช่วงเฉพาะเมื่อ Launcher อยู่ด้านหน้า Android อาจส่งเสียงไปประมวลผลออนไลน์และทำให้เพลงเบาลง บางคำสั่งจะส่งให้ Gemini หากตั้งคีย์ไว้")
+            .setMessage("พูด “เฮ้ ปาเจโร่” แล้วหยุด รอเสียงติ๊กหนึ่งครั้งก่อนพูดคำสั่ง เช่น “เพลงถัดไป” ระบบฟังเป็นช่วงเฉพาะเมื่อ Launcher อยู่ด้านหน้า Android อาจส่งเสียงไปประมวลผลออนไลน์และทำให้เพลงเบาลง บางคำสั่งจะส่งให้ Gemini หากตั้งคีย์ไว้")
             .setPositiveButton("เปิดใช้งาน",(d,i)->{
                 if(permitted()) setWake(true);else permission(true);
             }).setNegativeButton("ยกเลิก",null).show();
@@ -129,21 +131,21 @@ final class CarSpeech {
     }
 
     void tap() {
-        if(thinking || waitingPermission) return;
+        if(thinking || waitingPermission || pendingCommand) return;
         if(!available()) { a.message("ไม่พบบริการถอดเสียง ลองพิมพ์แทน");voice.type();return; }
         if(!permitted()) { permission(false);return; }
         if(recognizer!=null && commandMode) { reset();idle();schedule(750);return; }
         failures=0;
-        start(true);
+        followUp();
     }
 
     private void schedule(long delay) {
         handler.removeCallbacks(retry);
-        if(foreground && wake() && !thinking) handler.postDelayed(retry,delay);
+        if(foreground && wake() && !thinking && recognizer==null && !pendingCommand) handler.postDelayed(retry,delay);
     }
 
     private void listenForWake() {
-        if(!foreground || !wake() || thinking) return;
+        if(!foreground || !wake() || thinking || pendingCommand || recognizer!=null) return;
         if(!a.hasWindowFocus()) { schedule(750);return; }
         if(!permitted()) { failure(SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS);return; }
         if(!available()) { failure(SpeechRecognizer.ERROR_CLIENT);return; }
@@ -152,7 +154,8 @@ final class CarSpeech {
 
     private void reset() {
         generation++;
-        ready=false;heardWake=false;
+        ready=false;pendingCommand=false;
+        handler.removeCallbacks(openCommand);
         handler.removeCallbacks(retry);
         handler.removeCallbacks(watchdog);
         if(recognizer!=null) {
@@ -164,25 +167,30 @@ final class CarSpeech {
 
     private void followUp() {
         reset();
-        int next=generation;
+        pendingCommand=true;
+        failures=0;earlyStops=0;
         label.setText("รอเสียงตอบรับ…");
-        handler.postDelayed(()->{
-            if(generation!=next || !foreground) return;
-            if(a.hasWindowFocus()) start(true);
-            else { idle();schedule(500); }
-        },250);
+        // Give the previous Android service time to release the microphone.
+        handler.postDelayed(openCommand,450);
+    }
+
+    private void openPending() {
+        if(!pendingCommand) return;
+        pendingCommand=false;
+        if(!foreground || thinking || !a.hasWindowFocus()) { idle();schedule(900);return; }
+        start(true);
     }
 
     private void timedOut() {
-        if(heardWake && !commandMode) { followUp();return; }
         if(!ready && fallback()) return;
         failure(ready?SpeechRecognizer.ERROR_SPEECH_TIMEOUT:SpeechRecognizer.ERROR_CLIENT);
     }
 
     private boolean fallback() {
-        if(!offline || !SpeechRecognizer.isRecognitionAvailable(a)) return false;
+        if(!offline || (commandMode && ready) || !SpeechRecognizer.isRecognitionAvailable(a)) return false;
         localFailed=true;
-        start(commandMode);
+        if(commandMode) followUp();
+        else { reset();idle();schedule(900); }
         return true;
     }
 
@@ -191,6 +199,7 @@ final class CarSpeech {
         if(!foreground) return;
         started=SystemClock.elapsedRealtime();
         commandMode=command;
+        turn.begin(command);
         final int id=generation;
         offline=local();
         try {
@@ -202,23 +211,19 @@ final class CarSpeech {
                 public void onResults(Bundle results) {
                     if(id!=generation) return;
                     List<String> lines=results==null?null:results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                    String text=WakePhrase.result(lines,command);
-                    if(text==null && lines!=null && !lines.isEmpty() && !command && !heardWake) {
-                        reset();failures=0;idle();schedule(250);return;
-                    }
-                    if(text==null) { onError(SpeechRecognizer.ERROR_NO_MATCH);return; }
-                    if(text.isEmpty()) { followUp();return; }
+                    WakePhrase.Step step=turn.result(lines,false);
+                    if(step==WakePhrase.Step.TRIGGER) { followUp();return; }
+                    if(step!=WakePhrase.Step.ACCEPT) { onError(SpeechRecognizer.ERROR_NO_MATCH);return; }
+                    String text=lines.get(0).trim();
                     reset();failures=0;idle();
                     if(a.hasWindowFocus()) {
-                        if(!command) cue();
                         a.message(text);voice.run(text);
                     }
-                    schedule(600);
+                    schedule(1500);
                 }
                 public void onError(int code) {
                     if(id!=generation) return;
                     if(code==SpeechRecognizer.ERROR_NO_MATCH || code==SpeechRecognizer.ERROR_SPEECH_TIMEOUT) {
-                        if(!command && heardWake) { followUp();return; }
                         // A broken provider can immediately return "silence" without opening the mic.
                         if(SystemClock.elapsedRealtime()-started<800) {
                             if(++earlyStops>=3) {
@@ -231,25 +236,26 @@ final class CarSpeech {
                     failure(code);
                 }
                 public void onReadyForSpeech(Bundle params) {
-                    if(id!=generation || ready) return;
+                    if(id!=generation || !turn.ready()) return;
                     ready=true;lastIssue="";
                     handler.removeCallbacks(watchdog);
-                    handler.postDelayed(watchdog,20000);
+                    handler.postDelayed(watchdog,command?8500:20000);
                     label.setTextColor(command?0xff86f5bf:0xff93d9ff);
                     label.setText(command?"พูดคำสั่งได้เลย":"ฟัง “เฮ้ ปาเจโร่”");
                     a.updateWakeLabel();
                     if(command) cue();
                 }
                 public void onBeginningOfSpeech() {
-                    if(id==generation) label.setText("ได้ยินเสียง…");
+                    if(id==generation && command && ready) {
+                        label.setText("ได้ยินคำสั่ง…");
+                        handler.removeCallbacks(watchdog);
+                        handler.postDelayed(watchdog,12000);
+                    }
                 }
                 public void onPartialResults(Bundle partial) {
                     if(id!=generation || command || partial==null) return;
                     List<String> lines=partial.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                    if(lines!=null && !lines.isEmpty() && WakePhrase.command(lines.get(0))!=null) {
-                        heardWake=true;
-                        label.setText("ปาเจโร่ • ฟังอยู่");
-                    }
+                    if(turn.result(lines,true)==WakePhrase.Step.TRIGGER) followUp();
                 }
                 public void onRmsChanged(float rms) {}
                 public void onBufferReceived(byte[] data) {}
@@ -259,8 +265,9 @@ final class CarSpeech {
             Intent intent=new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE,"th-TH")
-                .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS,true)
-                .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,5);
+                .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS,!command)
+                .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,1);
+            if(command) intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS,1400L);
             handler.postDelayed(watchdog,8000);
             recognizer.startListening(intent);
         } catch(RuntimeException unavailable) {
@@ -274,7 +281,7 @@ final class CarSpeech {
         if(silence) {
             failures=0;
             if(commandMode) a.message("ไม่ได้ยินคำสั่ง ลองเรียกใหม่");
-            schedule(400);
+            schedule(commandMode?1500:950);
             return;
         }
         failures=Math.min(6,failures+1);

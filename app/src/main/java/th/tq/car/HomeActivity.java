@@ -1,10 +1,15 @@
 package th.tq.car;
 
+import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.role.RoleManager;
+import android.bluetooth.BluetoothProfile;
+import android.content.BroadcastReceiver;
 import android.content.ComponentName;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
@@ -27,15 +32,64 @@ import java.util.Collections;
 import java.util.List;
 import java.util.function.Consumer;
 
-public final class HomeActivity extends Activity {
+public class HomeActivity extends Activity {
     private static final String[] DOCK = {"Android Auto","Home","Apps","กล้อง 360°"};
     private static final int[] ICONS = {R.drawable.auto,R.drawable.home,R.drawable.grid,R.drawable.camera};
-    private final TextView[] tabs=new TextView[3];
     Dashboard dashboard;
     Maintenance maintenance;
     private static final String[] TABS = {"หน้าจอหลัก","เมนูลัด","เสียงและแสง","ผู้ช่วยเสียง","ระบบรถ","อัปเดต","ทดลองโควตา"};
     private final QuotaTrial quotaTrial=new QuotaTrial(this);
     private final Handler handler = new Handler();
+    private static final int BT_PERMISSION=809;
+    private static final String AUTO_BT="autoBtMusic";
+    private static final String SINK="android.bluetooth.a2dp-sink.profile.action.CONNECTION_STATE_CHANGED";
+    private boolean listeningBt,connectedBt;
+    private final Runnable resumeBt=this::tryResumeMusic;
+    private void tryResumeMusic() {
+        if(resumed && btAllowed() && prefs.getBoolean(AUTO_BT,false)) media.resumeBluetooth();
+    }
+    private final BroadcastReceiver bluetoothAudio=new BroadcastReceiver() {
+        @Override public void onReceive(Context context,Intent intent) {
+            int state=intent.getIntExtra(BluetoothProfile.EXTRA_STATE,-1);
+            if(state==BluetoothProfile.STATE_DISCONNECTED || state==BluetoothProfile.STATE_DISCONNECTING) {
+                connectedBt=false;cancelAutoPlay();
+            } else if(state==BluetoothProfile.STATE_CONNECTED && !connectedBt) {
+                connectedBt=true;
+                if(resumed) scheduleAutoPlay();
+            }
+        }
+    };
+
+    void cancelAutoPlay() { handler.removeCallbacks(resumeBt); }
+    private void scheduleAutoPlay() {
+        cancelAutoPlay();
+        handler.postDelayed(resumeBt,1800);
+    }
+    private boolean btAllowed() {
+        return Build.VERSION.SDK_INT<31 || checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)==PackageManager.PERMISSION_GRANTED;
+    }
+    private void configureBt(boolean enabled) {
+        cancelAutoPlay();
+        if(listeningBt) { unregisterReceiver(bluetoothAudio);listeningBt=false; }
+        connectedBt=false;
+        if(!enabled || !btAllowed()) return;
+        IntentFilter filter=new IntentFilter(SINK);
+        if(Build.VERSION.SDK_INT>=33) registerReceiver(bluetoothAudio,filter,"android.permission.BLUETOOTH_PRIVILEGED",handler,Context.RECEIVER_EXPORTED);
+        else registerReceiver(bluetoothAudio,filter,"android.permission.BLUETOOTH_PRIVILEGED",handler);
+        listeningBt=true;
+    }
+
+    private void autoMusic(boolean enabled) {
+        if(enabled && !btAllowed()) {
+            requestPermissions(new String[]{Manifest.permission.BLUETOOTH_CONNECT},BT_PERMISSION);
+            return;
+        }
+        prefs.edit().putBoolean(AUTO_BT,enabled).apply();
+        configureBt(enabled);
+        settings(4);
+        if(enabled && !SessionAccess.connected()) notificationAccess();
+        else if(enabled) scheduleAutoPlay();
+    }
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             if (media.view.isShown() || dashboard.view.isShown()) media.poll();
@@ -81,42 +135,27 @@ public final class HomeActivity extends Activity {
         bar.setPadding(p(22),0,p(12),0);
         TextClock clock = new TextClock(this);
         clock.setFormat12Hour("HH:mm");clock.setFormat24Hour("HH:mm");
-        clock.setTextSize(TypedValue.COMPLEX_UNIT_PX, p(30));
+        clock.setTextSize(TypedValue.COMPLEX_UNIT_PX, p(25));
         clock.setGravity(Gravity.CENTER_VERTICAL);
-        add(bar,clock,115,60);
-        LinearLayout pages=row();
-        String[] labels={"หน้าแรก","สื่อ","คู่จอ"};
-        String[] targets={"","เพลง","split"};
-        for(int i=0;i<tabs.length;i++) {
-            String target=targets[i];
-            tabs[i]=text(labels[i],20,v->fullPanel(target));
-            add(pages,tabs[i],94,52);
-        }
-        tabs[1].setOnLongClickListener(v->{widgets.chooseFull();return true;});
-        pages.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
-        flex(bar,pages,1);
+        add(bar,clock,115,-1);
         voice = new Voice(this);
-        LinearLayout assistant = row();
-        assistant.setBackground(bg(0xff213548));
-        add(assistant, image(R.drawable.voice,"พูดคำสั่ง",v -> voice.listen()),60,56);
-        add(assistant,voice.speech.label,194,56);
-        add(assistant, text("⌨",28,v -> voice.type()),62,56);
-        add(bar, assistant,316,56);
         LinearLayout right = row();
         right.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
         add(right, text("Wi-Fi",19,v -> connections(true)),104,60);
         add(right, text("Bluetooth",19,v -> connections(false)),132,60);
         add(right, text("⚙  ตั้งค่า",22,v -> settings(0)),140,60);
         flex(bar,right,1);
-        flex(root,bar,9);
+        flex(root,bar,5);
         content = row();
-        flex(root,content,71);
+        flex(root,content,80);
         dock = row();
         dock.setPadding(p(20),0,p(20),0);
-        flex(root,dock,20);
+        flex(root,dock,15);
         maintenance=new Maintenance(this);
         dashboard=new Dashboard(this);
         media = new MediaPanel(this);
+        configureBt(prefs.getBoolean(AUTO_BT,false));
+        if(state==null && listeningBt) scheduleAutoPlay();
         map = new MapPanel(this);
         if(MapPanel.LIVE && !prefs.getBoolean("liveMapDefault",false)) {
             prefs.edit().putBoolean("native."+packageFor("Maps"),true).putBoolean("liveMapDefault",true).apply();
@@ -168,6 +207,7 @@ public final class HomeActivity extends Activity {
         voice.speech.resume();
     }
     @Override protected void onPause() {
+        cancelAutoPlay();
         quotaTrial.close();
         resumed = false;
         map.visible(false);
@@ -179,6 +219,7 @@ public final class HomeActivity extends Activity {
         if(map!=null) map.lowMemory();
     }
     @Override protected void onDestroy() {
+        configureBt(false);
         map.destroy();
         updates.close();
 
@@ -198,7 +239,10 @@ public final class HomeActivity extends Activity {
     @Override public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(request,permissions,results);
 
-        if(request==Maintenance.PERMISSION) maintenance.permissionResult();
+        if(request==BT_PERMISSION) {
+            if(btAllowed()) autoMusic(true);
+            else message("ยังไม่ได้อนุญาต Bluetooth • ปุ่มเพลงยังใช้ได้");
+        } else if(request==Maintenance.PERMISSION) maintenance.permissionResult();
         else if(request==MapBase.LOCATION_REQUEST) map.permissionResult();
         else voice.speech.result(request);
     }
@@ -286,12 +330,7 @@ public final class HomeActivity extends Activity {
         quotaTrial.close();
         map.visible(false);
         page = name;content.removeAllViews();widgets.clear();
-        int selected=!name.equals("home")?-1:full.isEmpty()?0:full.equals("split") || full.equals("Maps")?2:1;
-        for(int i=0;i<tabs.length;i++) {
-            tabs[i].setBackground(i==selected?bg(0xff154e64):null);
-            tabs[i].setTextColor(i==selected?0xffbdffff:0xffb0c1d1);
-        }
-        int inset=selected==0?0:p(14);
+        int inset=name.equals("home") && full.isEmpty()?0:p(14);
         content.setPadding(inset,0,inset,0);
         volumeSlider=lightSlider=null;
         wakeLabel=null;
@@ -318,9 +357,14 @@ public final class HomeActivity extends Activity {
         return getPackageManager().getLaunchIntentForPackage(packageFor("Spotify"))==null &&
                 getPackageManager().getLaunchIntentForPackage(packageFor("YouTube Music"))!=null?"YouTube Music":"Spotify";
     }
+    View embeddedPanel(String name) { return null; }
     private void drawPanels() {
         clear("home");
-        if(full.isEmpty()) {
+        View embedded=embeddedPanel(full);
+        if(embedded!=null) {
+            content.setPadding(0,0,0,0);
+            flex(content,embedded,1);
+        } else if(full.isEmpty()) {
             dashboard.shortcuts();
             flex(content,dashboard.view,1);
         } else if(full.equals("split")) {
@@ -381,13 +425,25 @@ public final class HomeActivity extends Activity {
         dock.removeAllViews();
         add(dock,meter(false),230,102);
         for (int i=0;i<DOCK.length;i++) {
+            if(i==3) {
+                LinearLayout mic=column();
+                ImageView symbol=image(R.drawable.voice,"พูดคำสั่ง",null);
+                symbol.setBackground(bg(0xff14586a));
+                add(mic,symbol,68,68);
+                TextView status=voice.speech.label;
+                if(status.getParent()!=null) ((ViewGroup)status.getParent()).removeView(status);
+                add(mic,status,-1,30);
+                mic.setOnClickListener(v->voice.listen());
+                mic.setOnLongClickListener(v->{voice.type();return true;});
+                flex(dock,mic,1);
+            }
             int id=i;
             LinearLayout pair = column();
             ImageView icon=image(ICONS[id],DOCK[id],null);
             String label=shortcutLabel(id,icon);
             icon.setContentDescription(label);
-            add(pair,icon,80,80);
-            add(pair,text(label,17,null),-1,32);
+            add(pair,icon,70,70);
+            add(pair,text(label,17,null),-1,28);
             pair.setOnClickListener(v -> {
                 ComponentName chosen=shortcut(id);
                 if(chosen!=null) {
@@ -567,6 +623,15 @@ public final class HomeActivity extends Activity {
     }
     void drawer() {
         clear("apps");
+        LinearLayout body=column(), shortcuts=row();
+        flex(content,body,1);
+        TextView mediaButton=button("สื่อ",v->fullPanel("เพลง"));
+        mediaButton.setOnLongClickListener(v->{widgets.chooseFull();return true;});
+        flex(shortcuts,mediaButton,1);
+        add(shortcuts,new View(this),14,-1);
+        flex(shortcuts,button("คู่จอ",v->fullPanel("split")),1);
+        add(body,shortcuts,-1,64);
+        add(body,new View(this),-1,14);
         GridView grid = new GridView(this);
         grid.setNumColumns(5); grid.setHorizontalSpacing(p(14));grid.setVerticalSpacing(p(14));
         List<ResolveInfo> list = installed();
@@ -590,7 +655,7 @@ public final class HomeActivity extends Activity {
         grid.setOnItemClickListener((parent,cell,i,id) -> {
             if (!launch(Intent.makeMainActivity(component(list.get(i))))) message("เปิดแอปไม่ได้");
         });
-        flex(content,grid,1);
+        flex(body,grid,1);
     }
 
     void choose(String title,String[] labels,Consumer<Integer> selected) {
@@ -672,7 +737,7 @@ public final class HomeActivity extends Activity {
             wakeLabel=button("",v->voice.speech.toggle());
             updateWakeLabel();add(body,wakeLabel,-1,64);
             add(body,new View(this),-1,10);
-            add(body,text("พูด “ปาเจโร่” รอเสียงบี๊บ แล้วพูด “เพลงถัดไป” • เฉพาะหน้า Launcher",18,null),-1,46);
+            add(body,text("พูด “เฮ้ ปาเจโร่” รอเสียงติ๊ก แล้วพูด “เพลงถัดไป” • เฉพาะหน้า Launcher",18,null),-1,46);
             option(body,"บริการรับเสียง  •  "+(prefs.getBoolean("systemSpeech",false)?"Android เริ่มต้น":"อัตโนมัติ (ในเครื่องก่อน)"),v->{
                 voice.speech.switchEngine();settings(3);
             });
@@ -696,6 +761,13 @@ public final class HomeActivity extends Activity {
             add(body,text("ลองพูด “นำทางไปสยาม” หรือ “เปิดเพลง Bodyslam”",20,null),-1,70);
             add(body,text("บริการรู้จำเสียงอาจประมวลผลออนไลน์",18,null),-1,56);
         } else if(tab==4) {
+            boolean auto=prefs.getBoolean(AUTO_BT,false) && btAllowed();
+            option(body,"เล่นเพลง Bluetooth ต่ออัตโนมัติ   •   "+(auto?"เปิด":"ปิด"),v->{
+                if(auto) autoMusic(false);
+                else new AlertDialog.Builder(this).setTitle("เล่นเพลงจากมือถืออัตโนมัติ")
+                    .setMessage("เมื่อเปิด Launcher หรือเชื่อมต่อเสียง Bluetooth ขณะอยู่หน้า Launcher จะลองเล่นต่อหนึ่งครั้งถ้าเครื่องส่งเซสชัน Bluetooth ที่พักอยู่ ต้องอนุญาตข้อมูลเพลง ไม่ต้องใช้ Wi-Fi หรือ CarPlay")
+                    .setPositiveButton("เปิด",(d,i)->autoMusic(true)).setNegativeButton("ยกเลิก",null).show();
+            });
             boolean mapsBanner=prefs.getBoolean("mapsBanner",false);
             option(body,"คำแนะนำจากการแจ้งเตือน Google Maps   •   "+(mapsBanner?"เปิด":"ปิด"),v->{
                 prefs.edit().putBoolean("mapsBanner",!mapsBanner).apply();

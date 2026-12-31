@@ -61,13 +61,12 @@ public final class SessionAccess extends NotificationListenerService {
     @Override public void onNotificationPosted(StatusBarNotification item) {
         String pkg=item.getPackageName();
         Notification n=item.getNotification();
-        if("com.google.android.apps.youtube.music".equals(pkg) || "com.spotify.music".equals(pkg)
-                || "com.google.android.youtube".equals(pkg)) {
-            if(n.extras.containsKey(Notification.EXTRA_MEDIA_SESSION) ||
-                    Notification.CATEGORY_TRANSPORT.equals(n.category)) music.put(item.getKey(),item);
-            else music.remove(item.getKey());
+        if(n.extras.get(Notification.EXTRA_MEDIA_SESSION) instanceof MediaSession.Token ||
+                Notification.CATEGORY_TRANSPORT.equals(n.category)) {
+            music.put(item.getKey(),item);
             return;
         }
+        music.remove(item.getKey());
         if(!"com.google.android.apps.maps".equals(item.getPackageName()) ||
                 !getSharedPreferences("launcher",MODE_PRIVATE).getBoolean("mapsBanner",false)) return;
         if(!Notification.CATEGORY_NAVIGATION.equals(n.category) || !item.isOngoing()) {

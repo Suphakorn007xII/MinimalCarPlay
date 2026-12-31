@@ -35,6 +35,8 @@ final class MediaPanel {
     private final SeekBar seek;
     private final MediaSessionManager manager;
     private MediaController current;
+    private MediaController bluetooth;
+    private CharSequence trackName;
     private boolean dragging,access,started;
     private String shown;
     private StatusBarNotification lastNote;
@@ -152,7 +154,24 @@ final class MediaPanel {
     void stop() {
         started=false;
         if (current != null) current.unregisterCallback(callback);
-        current = null;
+        current = null;bluetooth=null;
+    }
+
+    void openInfo() {
+        if(!access) a.notificationAccess();
+        else a.fullPanel("เพลง");
+    }
+
+    void resumeBluetooth() {
+        if(!started) return;
+        poll();
+        AudioManager audio=a.getSystemService(AudioManager.class);
+        if(audio.getMode()!=AudioManager.MODE_NORMAL || audio.isMusicActive() || bluetooth==null) return;
+        PlaybackState state=bluetooth.getPlaybackState();
+        if(state==null || state.getState()!=PlaybackState.STATE_PAUSED) return;
+        PlaybackState foreground=current==null?null:current.getPlaybackState();
+        if(foreground!=null && foreground.getState()!=PlaybackState.STATE_PAUSED) return;
+        bluetooth.getTransportControls().play();
     }
 
     // Playback can move between two existing sessions without a session-list callback.
@@ -161,6 +180,7 @@ final class MediaPanel {
         String preferred=a.musicName();
         String name=preferred;
         MediaController best=null;
+        bluetooth=null;
         int score=0;
         try {
             List<MediaController> sessions=manager.getActiveSessions(new ComponentName(a,SessionAccess.class));
@@ -170,20 +190,26 @@ final class MediaPanel {
                 String app=pkg.equals(a.packageFor("YouTube Music"))?"YouTube Music":
                         pkg.equals(a.packageFor("Spotify"))?"Spotify":pkg.equals(a.packageFor("YouTube"))?"YouTube":null;
                 PlaybackState state=candidate.getPlaybackState();
-                boolean playing=state!=null && state.getState()==PlaybackState.STATE_PLAYING;
+                if(state==null) continue;
+                int mode=state.getState();
+                boolean playing=mode==PlaybackState.STATE_PLAYING;
+                boolean pending=mode==PlaybackState.STATE_BUFFERING || mode==PlaybackState.STATE_CONNECTING ||
+                        mode==PlaybackState.STATE_SKIPPING_TO_NEXT || mode==PlaybackState.STATE_SKIPPING_TO_PREVIOUS;
                 boolean same=current!=null && current.getSessionToken().equals(candidate.getSessionToken());
+                int rank=PlaybackPriority.rank(playing,pending,mode==PlaybackState.STATE_PAUSED,same,preferred.equals(app));
+                if(rank>0 && bluetooth==null && PlaybackPriority.bluetooth(pkg)) bluetooth=candidate;
+                if(rank<=score) continue;
                 if(app==null) {
-                    if(!playing && !same) continue;
-                    if(same) app=shown;
+                    if(PlaybackPriority.bluetooth(pkg)) app="Bluetooth";
+                    else if(same) app=shown;
                     else try {
                         android.content.pm.PackageManager pm=a.getPackageManager();
                         app=pm.getApplicationLabel(pm.getApplicationInfo(pkg,0)).toString();
                     } catch(android.content.pm.PackageManager.NameNotFoundException missing) { app="สื่อระบบ"; }
                 }
-                int rank=PlaybackPriority.rank(playing,app.equals(preferred),same);
-                if(rank>score) { best=candidate;score=rank;name=app; }
+                best=candidate;score=rank;name=app;
             }
-        } catch(SecurityException denied) { access=false; }
+        } catch(SecurityException denied) { access=false;bluetooth=null;best=null; }
         if(best==null && !SessionAccess.connected()) access=false;
         if(current==null || best==null || !current.getSessionToken().equals(best.getSessionToken())) {
             if(current!=null) current.unregisterCallback(callback);
@@ -209,6 +235,7 @@ final class MediaPanel {
             if(TextUtils.isEmpty(by)) by=n.extras.getCharSequence(Notification.EXTRA_TEXT);
         }
         boolean permission=!access && n==null;
+        trackName=track;
         title.setText(permission?"แตะเพื่อเปิดสิทธิ์เพลง":TextUtils.isEmpty(track)?"รอชื่อเพลงจากแอป":track);
         artist.setText(permission?"อ่านการแจ้งเตือน • Minimal CarPlay":TextUtils.isEmpty(by)?shown:by);
         Bitmap cover = data == null ? null : data.getDescription().getIconBitmap();
@@ -233,8 +260,7 @@ final class MediaPanel {
         PlaybackState state = current == null ? null : current.getPlaybackState();
         boolean active = state != null && state.getState() == PlaybackState.STATE_PLAYING;
         boolean audible=active || (state==null && a.getSystemService(AudioManager.class).isMusicActive());
-        a.dashboard.song(!access?"เพลง / Bluetooth":title.getText(),
-                !access?"แตะเพื่อดูข้อมูลเพลง":artist.getText(),audible);
+        a.dashboard.song(TextUtils.isEmpty(trackName)?"เพลง / Bluetooth":trackName,audible);
         play.setImageResource(audible ? R.drawable.pause : R.drawable.play);
         seek.setEnabled(state != null && seek.getMax() > 0 && (state.getActions() & PlaybackState.ACTION_SEEK_TO) != 0);
         if (dragging) return;
@@ -295,10 +321,10 @@ final class MediaPanel {
     }
 
     void key(int code) {
+        a.cancelAutoPlay();
+        poll();
         if(current==null) {
-            if(lastNote!=null || a.getSystemService(AudioManager.class).isMusicActive()
-                    || code==KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) dispatch(code);
-            else if(code!=KeyEvent.KEYCODE_MEDIA_PAUSE) inactive();
+            dispatch(code);
             return;
         }
         PlaybackState state=current.getPlaybackState();
