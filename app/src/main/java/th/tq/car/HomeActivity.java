@@ -6,7 +6,9 @@ import android.app.role.RoleManager;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.media.AudioManager;
 import android.net.Uri;
@@ -28,12 +30,10 @@ import java.util.List;
 import java.util.function.Consumer;
 
 public final class HomeActivity extends Activity {
-    static final String[] APPS = {"Android Auto","CarPlay","Maps","VCM","กล้อง 360°","Spotify","YouTube","Home","Apps"};
-    private static final int[] ICONS = {R.drawable.auto, R.drawable.carplay, R.drawable.maps,
-            R.drawable.vcm, R.drawable.camera, R.drawable.spotify, R.drawable.yt, R.drawable.home, R.drawable.grid};
-    private static final int[] DEFAULTS = {0,1,7,8,4};
-    private static final String[] PANELS = {"เพลง","Maps","YouTube"};
-    private static final String[] TABS = {"หน้าจอหลัก","เมนูลัด","เสียงและแสง","ผู้ช่วยเสียง","ระบบรถ"};
+    private static final String[] DOCK = {"Android Auto","Home","Apps","กล้อง 360°"};
+    private static final int[] ICONS = {R.drawable.auto,R.drawable.home,R.drawable.grid,R.drawable.camera};
+    private static final String[] PANELS = {"Spotify","YouTube Music","Google Maps","YouTube"};
+    private static final String[] TABS = {"หน้าจอหลัก","เมนูลัด","เสียงและแสง","ผู้ช่วยเสียง","ระบบรถ","อัปเดต"};
     private final Handler handler = new Handler();
     private final Runnable tick = new Runnable() {
         @Override public void run() {
@@ -50,6 +50,7 @@ public final class HomeActivity extends Activity {
     MediaPanel media;
     SharedPreferences prefs;
     private Voice voice;
+    private Updates updates;
     private boolean resumed;
     private String full = "", page = "";
     private Toast toast;
@@ -57,6 +58,8 @@ public final class HomeActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         prefs = getSharedPreferences("launcher", MODE_PRIVATE);
+        updates = new Updates(this);
+        migrateDock();
         audio = getSystemService(AudioManager.class);
         android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
         scale = Math.min(dm.widthPixels / 1280f, dm.heightPixels / 800f);
@@ -119,6 +122,7 @@ public final class HomeActivity extends Activity {
         super.onPause();
     }
     @Override protected void onDestroy() {
+        updates.close();
         map.destroy();
         super.onDestroy();
     }
@@ -133,6 +137,9 @@ public final class HomeActivity extends Activity {
     }
     @Override protected void onActivityResult(int request,int result,Intent data) {
         super.onActivityResult(request,result,data);
+        if (request == Updates.PERMISSION) updates.permissionResult();
+        if (request == Voice.IMPORT && result == RESULT_OK && data != null && data.getData()!=null)
+            voice.importKey(data.getData(), () -> settings(3));
         if (request == 17 && result == RESULT_OK && data != null) {
             List<String> lines = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
             if (lines != null && !lines.isEmpty()) voice.run(lines.get(0));
@@ -197,7 +204,27 @@ public final class HomeActivity extends Activity {
     void home() { full = ""; drawPanels(); }
     void fullPanel(String name) { full = name;drawPanels(); }
     void expand(String name) { fullPanel(full.equals(name) ? "" : name); }
-    private String side(int i) { return prefs.getString("panel"+i,PANELS[i]); }
+    private String side(int i) { return prefs.getString("panel"+i,i==0?"เพลง":"Maps"); }
+    String musicName() {
+        if (prefs.contains("musicProvider")) return prefs.getString("musicProvider","Spotify");
+        return getPackageManager().getLaunchIntentForPackage(packageFor("Spotify"))==null &&
+                getPackageManager().getLaunchIntentForPackage(packageFor("YouTube Music"))!=null?"YouTube Music":"Spotify";
+    }
+    private String panelLabel(String name) {
+        return name.equals("เพลง")?musicName():name.equals("Maps")?"Google Maps":name;
+    }
+    private void choosePanel(int index) {
+        choose("เลือกแอป • "+(index==0?"ซ้าย":"ขวา"),PANELS,n -> {
+            // Both music providers share one controller view. Never attach it twice.
+            String kind=n<2?"เพลง":n==2?"Maps":"YouTube";
+            SharedPreferences.Editor edit=prefs.edit();
+            if (n<2) edit.putString("musicProvider",PANELS[n]);
+            if (side(1-index).equals(kind)) edit.putString("panel"+(1-index),side(index));
+            edit.putString("panel"+index,kind).apply();
+            media.refreshSource();
+            settings(0);
+        });
+    }
     private void drawPanels() {
         clear("home");
         if (!full.isEmpty()) flex(content,panel(full),1);
@@ -217,16 +244,55 @@ public final class HomeActivity extends Activity {
         add(video,text("เปิด YouTube เมื่อจอดรถ",22,v -> open("YouTube")),-1,64);
         return video;
     }
-    private int slot(int i) { return prefs.getInt("dock"+i,DEFAULTS[i]); }
+    private void migrateDock() {
+        if (prefs.getBoolean("dockV2",false)) return;
+        String[] old={"Android Auto","CarPlay","Maps","VCM","กล้อง 360°","Spotify","YouTube"};
+        SharedPreferences.Editor edit=prefs.edit();
+        for (int i:new int[]{0,3}) {
+            int previous=i==0?0:4;
+            int id=prefs.getInt("dock"+previous,previous);
+            if(id<0 || id>=old.length || id==1) continue;
+            String component=prefs.getString("app."+old[id],"");
+            if(component.isEmpty() && packageFor(old[id])!=null) {
+                Intent app=getPackageManager().getLaunchIntentForPackage(packageFor(old[id]));
+                if(app!=null && app.getComponent()!=null) component=app.getComponent().flattenToString();
+            }
+            if(!component.isEmpty()) edit.putString("shortcut"+i,component);
+        }
+        edit.putBoolean("dockV2",true).apply();
+    }
+    private ComponentName shortcut(int i) {
+        return ComponentName.unflattenFromString(prefs.getString("shortcut"+i,""));
+    }
+    private String shortcutLabel(int i,ImageView icon) {
+        ComponentName chosen=shortcut(i);
+        if(chosen==null) return DOCK[i];
+        try {
+            PackageManager pm=getPackageManager();
+            if(icon!=null) icon.setImageDrawable(pm.getActivityIcon(chosen));
+            return pm.getActivityInfo(chosen,0).loadLabel(pm).toString();
+        } catch(PackageManager.NameNotFoundException missing) { return "เลือกแอปใหม่"; }
+    }
     private void drawDock() {
         dock.removeAllViews();
         add(dock,meter(false),230,102);
-        for (int i=0;i<5;i++) {
-            int id=slot(i);
+        for (int i=0;i<DOCK.length;i++) {
+            int id=i;
             LinearLayout pair = column();
-            add(pair,image(ICONS[id],APPS[id],null),80,80);
-            add(pair,text(APPS[id],17,null),-1,32);
-            pair.setOnClickListener(v -> open(APPS[id]));
+            ImageView icon=image(ICONS[id],DOCK[id],null);
+            String label=shortcutLabel(id,icon);
+            icon.setContentDescription(label);
+            add(pair,icon,80,80);
+            add(pair,text(label,17,null),-1,32);
+            pair.setOnClickListener(v -> {
+                ComponentName chosen=shortcut(id);
+                if(chosen!=null) {
+                    if(!launch(Intent.makeMainActivity(chosen))) mapShortcut(id,false);
+                } else if(id==1) home();
+                else if(id==2) drawer();
+                else mapShortcut(id,false);
+            });
+            pair.setOnLongClickListener(v -> { mapShortcut(id,false);return true; });
             flex(dock,pair,1);
         }
         add(dock,meter(true),230,102);levels();
@@ -282,27 +348,55 @@ public final class HomeActivity extends Activity {
     private ComponentName component(ResolveInfo info) {
         return new ComponentName(info.activityInfo.packageName,info.activityInfo.name);
     }
-    private void bind(String name, boolean run) {
+    private void mapShortcut(int slot, boolean inSettings) {
         List<ResolveInfo> list = installed();
-        String[] labels = new String[list.size()];
-        for (int i=0;i<labels.length;i++) labels[i]=list.get(i).loadLabel(getPackageManager()).toString();
-        choose("เลือกแอปสำหรับ "+name,labels,i -> {
-            prefs.edit().putString("app."+name,component(list.get(i)).flattenToString()).apply();
-            if (run) open(name);else settings(1);
-        });
+        String[] labels = new String[list.size()+1];
+        labels[0]="คืนค่าเดิม • "+DOCK[slot];
+        for (int i=0;i<list.size();i++) labels[i+1]=list.get(i).loadLabel(getPackageManager()).toString();
+        ArrayAdapter<String> adapter=new ArrayAdapter<String>(this,android.R.layout.select_dialog_item,labels) {
+            @Override public View getView(int position, View recycled, ViewGroup parent) {
+                TextView row=(TextView)super.getView(position,recycled,parent);
+                Drawable icon=position==0?getDrawable(ICONS[slot]):list.get(position-1).loadIcon(getPackageManager());
+                icon.setBounds(0,0,p(42),p(42));
+                row.setCompoundDrawables(icon,null,null,null);row.setCompoundDrawablePadding(p(18));
+                return row;
+            }
+        };
+        new AlertDialog.Builder(this).setTitle("เลือกแอป • ช่อง "+(slot+1)).setAdapter(adapter,(d,i)->{
+            String key="shortcut"+slot;
+            if(i==0) prefs.edit().remove(key).apply();
+            else prefs.edit().putString(key,component(list.get(i-1)).flattenToString()).apply();
+            drawDock();
+            if(inSettings) settings(1);
+            message("บันทึกแล้ว • "+shortcutLabel(slot,null));
+        }).setNegativeButton("ยกเลิก",null).show();
+    }
+    String packageFor(String name) {
+        switch(name) {
+            case "Spotify":return "com.spotify.music";
+            case "YouTube Music":return "com.google.android.apps.youtube.music";
+            case "Maps":case "Google Maps":return "com.google.android.apps.maps";
+            case "YouTube":return "com.google.android.youtube";
+            default:return null;
+        }
     }
     void open(String name) {
-        if (name.equals("Home")) { home();return; }
-        if (name.equals("Apps")) { drawer();return; }
-        ComponentName bound = ComponentName.unflattenFromString(prefs.getString("app."+name,""));
-        if (bound != null && launch(Intent.makeMainActivity(bound))) return;
-        String pkg = name.equals("Spotify")?"com.spotify.music":name.equals("Maps")?
-                "com.google.android.apps.maps":name.equals("YouTube")?"com.google.android.youtube":null;
-        if (pkg != null) {
-            Intent app = getPackageManager().getLaunchIntentForPackage(pkg);
-            if (app != null && launch(app)) return;
+        if(name.equals("กล้อง 360°")) {
+            ComponentName camera=shortcut(3);
+            if(camera==null || !launch(Intent.makeMainActivity(camera))) mapShortcut(3,false);
+            return;
         }
-        bind(name,true);
+        String pkg=packageFor(name);
+        if(pkg==null) return;
+        Intent app=getPackageManager().getLaunchIntentForPackage(pkg);
+        if(app!=null && launch(app)) return;
+        String web=pkg.endsWith(".maps")?"https://www.google.com/maps/":name.equals("Spotify")?
+                "https://open.spotify.com/":name.equals("YouTube Music")?"https://music.youtube.com/":"https://www.youtube.com/";
+        choose("เปิด "+name+" ไม่ได้",new String[]{"เปิดเว็บไซต์","ติดตั้งจาก Play Store","เลือกแอปอื่น"},i -> {
+            if(i==0) url(web);
+            else if(i==1) url("https://play.google.com/store/apps/details?id="+pkg);
+            else drawer();
+        });
     }
     void drawer() {
         clear("apps");
@@ -361,27 +455,18 @@ public final class HomeActivity extends Activity {
                     }));
             for (int i=0;i<2;i++) {
                 int slot=i;
-                option(body,(i==0?"ซ้าย":"ขวา")+"     "+side(i),v -> choose("เลือกเนื้อหา",PANELS,n -> {
-                    SharedPreferences.Editor edit=prefs.edit();
-                    if (side(1-slot).equals(PANELS[n])) edit.putString("panel"+(1-slot),side(slot));
-                    edit.putString("panel"+slot,PANELS[n]).apply();settings(0);
-                }));
+                option(body,(i==0?"ซ้าย":"ขวา")+"     "+panelLabel(side(i)),v -> choosePanel(slot));
             }
             option(body,"สลับซ้าย / ขวา",v -> {
                 prefs.edit().putString("panel0",side(1)).putString("panel1",side(0)).apply();settings(0);
             });
             option(body,"กลับ Home เพื่อดูผล",v -> home());
         } else if (tab==1) {
-            String[] choices = java.util.Arrays.copyOf(APPS,7);
-            for (int i : new int[]{0,1,4}) {
-                option(body,"ช่อง "+(i+1)+"     "+APPS[slot(i)],v -> choose("เมนูลัด",choices,n -> {
-                    SharedPreferences.Editor edit=prefs.edit();
-                    for (int j=0;j<5;j++) if(slot(j)==n) edit.putInt("dock"+j,slot(i));
-                    edit.putInt("dock"+i,n).apply();drawDock();settings(1);
-                }));
+            for (int i=0;i<DOCK.length;i++) {
+                int slot=i;
+                option(body,"ช่อง "+(i+1)+"     "+shortcutLabel(i,null),v -> mapShortcut(slot,true));
             }
-            option(body,"จับคู่แอปในเครื่องกับปุ่มลัด",v -> choose("เลือกปุ่ม",choices,i -> bind(choices[i],false)));
-            add(body,text("Android Auto และ CarPlay จับคู่กับแอปรับสัญญาณเดิมของรถได้",17,null),-1,60);
+            add(body,text("กดค้างที่ปุ่มลัดด้านล่างเพื่อเปลี่ยนแอปหรือคืนค่าเดิม",19,null),-1,60);
         } else if (tab==2) {
             for (boolean sound : new boolean[]{true,false}) {
                 add(body,text(sound?"เสียงสื่อ Android":"ความสว่างเฉพาะ Launcher",21,null),-1,54);
@@ -404,9 +489,10 @@ public final class HomeActivity extends Activity {
             option(body,"พูดภาษาไทย",v -> voice.listen());
             option(body,"พิมพ์คำสั่ง",v -> voice.type());
             option(body,"Gemini API   •   "+(voice.enabled()?"ตั้งคีย์แล้ว":"ไม่ได้ตั้งค่า"),v -> voice.configure(() -> settings(3)));
+            option(body,"นำเข้า Gemini API Key จากไฟล์",v -> voice.pickKey());
             add(body,text("ลองพูด “นำทางไปสยาม” หรือ “เปิดเพลง Bodyslam”",20,null),-1,70);
             add(body,text("บริการรู้จำเสียงอาจประมวลผลออนไลน์",18,null),-1,56);
-        } else {
+        } else if(tab==4) {
             option(body,"ตั้งเป็นแอปหน้าหลัก",v -> {
                 if (Build.VERSION.SDK_INT>=29) {
                     RoleManager roles=getSystemService(RoleManager.class);
@@ -422,6 +508,11 @@ public final class HomeActivity extends Activity {
             option(body,"ตำแหน่ง GPS",v -> system(Settings.ACTION_LOCATION_SOURCE_SETTINGS));
             option(body,"การตั้งค่า Android",v -> system(Settings.ACTION_SETTINGS));
             option(body,"osmdroid 6.1.20 • Apache License 2.0",v -> url("https://www.apache.org/licenses/LICENSE-2.0"));
+        } else {
+            add(body,text("Minimal CarPlay   •   v"+updates.version,24,null),-1,74);
+            option(body,"ตรวจสอบเวอร์ชันใหม่",v -> updates.check());
+            option(body,"ดู GitHub Releases",v -> url(Updates.RELEASES));
+            add(body,text("อัปเดตเมื่อจอดรถเท่านั้น • Android จะขอให้ยืนยันก่อนติดตั้ง",18,null),-1,62);
         }
     }
 }

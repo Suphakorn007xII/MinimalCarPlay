@@ -8,11 +8,15 @@ import android.text.InputType;
 import android.view.KeyEvent;
 import android.view.WindowManager;
 import android.widget.EditText;
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 final class Voice {
+    static final int IMPORT=18;
     private final HomeActivity a;
     private final Gemini gemini;
     private boolean busy;
@@ -33,15 +37,52 @@ final class Voice {
         AlertDialog dialog=new AlertDialog.Builder(a).setTitle("Gemini • ตัวเลือกเพิ่มเติม")
             .setMessage("เก็บคีย์เข้ารหัสเฉพาะเครื่องนี้ คำสั่งที่ระบบพื้นฐานไม่เข้าใจจะส่งเป็นข้อความไปยัง Google และอาจมีค่าใช้จ่าย")
             .setView(field).setPositiveButton("บันทึก",(d,i)->{
-                String value=field.getText().toString().trim();
-                if(value.isEmpty()) return;
-                try { gemini.store(value); refresh.run(); }
-                catch(Exception ex) { a.message("บันทึกคีย์ไม่ได้"); }
+                save(field.getText().toString(),refresh);
             }).setNeutralButton("ปิดและลบคีย์",(d,i)->{
                 a.prefs.edit().remove("gemini.encrypted").apply();refresh.run();
             }).setNegativeButton("ยกเลิก",null).create();
         dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         dialog.show();
+    }
+
+    private void save(String text,Runnable refresh) {
+        try {
+            gemini.store(KeyFile.parse(text));
+            refresh.run();a.message("บันทึกคีย์แล้ว");
+        } catch(IllegalArgumentException invalid) { a.message("ไม่พบ Gemini API Key ในข้อความ"); }
+        catch(Exception ex) { a.message("บันทึกคีย์ไม่ได้"); }
+    }
+
+    void pickKey() {
+        new AlertDialog.Builder(a).setTitle("นำเข้าคีย์โดยไม่ต้องพิมพ์")
+            .setMessage("เลือกไฟล์ส่วนตัว .txt ที่มีคีย์บรรทัดเดียว หรือ GEMINI_API_KEY=… จากเครื่องหรือ Drive ระบบจะเก็บคีย์แบบเข้ารหัสแทนคีย์เดิม และส่งข้อความที่ไม่รู้จักให้ Google ซึ่งอาจมีค่าใช้จ่าย")
+            .setPositiveButton("เลือกไฟล์",(d,i)->{
+                try {
+                    a.startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                        .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"),IMPORT);
+                } catch(android.content.ActivityNotFoundException missing) {
+                    a.message("ไม่พบตัวเลือกไฟล์ ใช้วิธีวางคีย์แทน");
+                }
+            }).setNegativeButton("ยกเลิก",null).show();
+    }
+
+    void importKey(Uri uri,Runnable refresh) {
+        if(!"content".equals(uri.getScheme())) { a.message("โปรดเลือกไฟล์จากตัวจัดการไฟล์");return; }
+        new Thread(()->{
+            try(InputStream in=a.getContentResolver().openInputStream(uri)) {
+                ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+                byte[] buffer=new byte[1024];
+                int count;
+                while((count=in.read(buffer))!=-1) {
+                    if(bytes.size()+count>16384) throw new java.io.IOException();
+                    bytes.write(buffer,0,count);
+                }
+                String text=new String(bytes.toByteArray(),StandardCharsets.UTF_8);
+                a.runOnUiThread(()->{ if(!a.isDestroyed()) save(text,refresh); });
+            } catch(Exception error) {
+                a.runOnUiThread(()->a.message("อ่านไฟล์ไม่ได้ โปรดใช้ไฟล์ข้อความไม่เกิน 16 KB"));
+            }
+        },"key-import").start();
     }
 
     void listen() {
@@ -70,6 +111,8 @@ final class Voice {
         if(s.matches(".*(หน้าแรก|หน้าหลัก|หน้าโฮม).*")) { a.home();return; }
         if(s.matches(".*(แอปทั้งหมด|แอพทั้งหมด).*")) { a.drawer();return; }
         if(s.contains("กล้อง")) { a.open("กล้อง 360°");return; }
+        if(s.matches("(เปิด)?(youtubemusic|ยูทูบมิวสิค|ยูทูปมิวสิค)")) { a.open("YouTube Music");return; }
+        if(s.matches("(เปิด)?(googlemaps?|กูเกิลแมป|กูเกิลแมพ)")) { a.open("Google Maps");return; }
         if(s.contains("แผนที่เต็มจอ")) { a.fullPanel("Maps");return; }
         if(s.contains("เพลงเต็มจอ")) { a.fullPanel("เพลง");return; }
         if(s.matches(".*(?<!เ)ปิดเสียง.*")) { a.change(true,0,false);return; }
@@ -121,17 +164,18 @@ final class Voice {
             case "apps":a.drawer();break;
             case "map":
                 if(q.isEmpty()) a.open("Maps");
-                else if(!a.launch(new Intent(Intent.ACTION_VIEW,Uri.parse("google.navigation:q="+q))))
-                    a.url("geo:0,0?q="+q);
+                else if(!a.launch(new Intent(Intent.ACTION_VIEW,Uri.parse("google.navigation:q="+q))
+                        .setPackage(a.packageFor("Google Maps"))))
+                    a.url("https://www.google.com/maps/dir/?api=1&destination="+q);
                 break;
             case "music":
-                if(q.isEmpty()) {
-                    if(a.getSystemService(android.media.AudioManager.class).isMusicActive()) a.fullPanel("เพลง");
-                    else a.open("Spotify");
-                } else {
+                String player=a.musicName();
+                if(q.isEmpty()) a.open(player);
+                else {
                     Intent search=new Intent(android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
-                        .putExtra(android.app.SearchManager.QUERY,query).setPackage("com.spotify.music");
-                    if(!a.launch(search)) a.url("https://open.spotify.com/search/"+q);
+                        .putExtra(android.app.SearchManager.QUERY,query).setPackage(a.packageFor(player));
+                    if(!a.launch(search)) a.url((player.equals("Spotify")?"https://open.spotify.com/search/":
+                            "https://music.youtube.com/search?q=")+q);
                 }
                 break;
             case "pause":a.media.key(KeyEvent.KEYCODE_MEDIA_PAUSE);break;

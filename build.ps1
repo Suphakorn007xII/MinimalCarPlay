@@ -18,7 +18,10 @@ $manifest = (Get-Content "$src/AndroidManifest.xml" -Raw).Replace('<manifest ', 
 Set-Content "$work/AndroidManifest.xml" $manifest -Encoding UTF8
 Run "$tools/aapt2.exe" compile --dir "$src/res" -o "$work/app.zip"
 Run "$tools/aapt2.exe" compile --dir "$PSScriptRoot/.tools/osm/res" -o "$work/map.zip"
-Run "$tools/aapt2.exe" link -o "$work/base.apk" -I $sdk -A "$src/assets" --manifest "$work/AndroidManifest.xml" --min-sdk-version 26 --target-sdk-version 33 --version-code 1 --version-name 0.1.0 --java "$work/gen" --extra-packages org.osmdroid.library "$work/map.zip" "$work/app.zip"
+$gradle = Get-Content "$PSScriptRoot/app/build.gradle" -Raw
+$versionCode = [regex]::Match($gradle, 'versionCode\s+(\d+)').Groups[1].Value
+$versionName = [regex]::Match($gradle, "versionName\s+'([^']+)'").Groups[1].Value
+Run "$tools/aapt2.exe" link -o "$work/base.apk" -I $sdk -A "$src/assets" --manifest "$work/AndroidManifest.xml" --min-sdk-version 26 --target-sdk-version 33 --version-code $versionCode --version-name $versionName --java "$work/gen" --extra-packages org.osmdroid.library "$work/map.zip" "$work/app.zip"
 $sources = (Get-ChildItem "$src/java","$work/gen" -Recurse -Filter *.java).FullName
 Run "$java/javac.exe" -encoding UTF-8 -source 8 -target 8 -bootclasspath "$sdk;$tools/core-lambda-stubs.jar" -classpath $osm -d "$work/classes" @sources
 Run "$java/jar.exe" cf "$work/code.jar" -C "$work/classes" .
@@ -29,7 +32,7 @@ $key = "$PSScriptRoot/.tools/debug.keystore"
 if (!(Test-Path $key)) {
     Run "$java/keytool.exe" -genkeypair -keystore $key -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname 'CN=Android Debug,O=Android,C=US'
 }
-$apk = "$out/MinimalCarPlay-debug.apk"
+$apk = "$out/MinimalCarPlay-v$versionName.apk"
 Run "$java/java.exe" -jar "$tools/lib/apksigner.jar" sign --ks $key --ks-pass pass:android --out $apk "$work/aligned.apk"
 Run "$java/java.exe" -jar "$tools/lib/apksigner.jar" verify --verbose $apk
 Write-Host $apk

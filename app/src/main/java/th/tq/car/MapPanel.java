@@ -33,7 +33,7 @@ final class MapPanel implements LocationListener {
         a = host;
         locations = a.getSystemService(LocationManager.class);
         IConfigurationProvider config = Configuration.getInstance();
-        config.setUserAgentValue("MinimalCarPlay/0.1 (Android; th.tq.car)");
+        config.setUserAgentValue("MinimalCarPlay/0.2 (Android; th.tq.car)");
         config.setOsmdroidBasePath(a.getCacheDir());
         config.setOsmdroidTileCache(new File(a.getCacheDir(), "tiles"));
         config.setTileFileSystemCacheMaxBytes(64L << 20);
@@ -51,7 +51,7 @@ final class MapPanel implements LocationListener {
         map.setExpectedCenter(new GeoPoint(13.73, 100.54));
         map.setOnTouchListener((v, event) -> { follow = false; return false; });
         view.addView(map);
-        put(a.button("เปิด Maps  ↗", v -> a.open("Maps")), 166, 60, Gravity.TOP | Gravity.LEFT, 16);
+        put(a.button("Google Maps  ↗", v -> a.open("Google Maps")), 200, 60, Gravity.TOP | Gravity.LEFT, 16);
         put(a.image(R.drawable.expand, "ขยายแผนที่", v -> a.expand("Maps")), 60, 60, Gravity.TOP | Gravity.RIGHT, 16);
         put(a.button("+", v -> map.getController().zoomIn()), 62, 62, Gravity.RIGHT | Gravity.BOTTOM, 94);
         put(a.button("−", v -> map.getController().zoomOut()), 62, 62, Gravity.RIGHT | Gravity.BOTTOM, 22);

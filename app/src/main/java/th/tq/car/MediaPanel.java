@@ -11,7 +11,6 @@ import android.media.session.PlaybackState;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.view.KeyEvent;
-import android.view.View;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
@@ -22,12 +21,12 @@ import java.util.Locale;
 final class MediaPanel {
     final HomeActivity a;
     final LinearLayout view;
-    private final ImageView art, play;
-    private final TextView title, artist, times;
+    private final ImageView art, play, providerIcon;
+    private final TextView title, artist, times, provider;
     private final SeekBar seek;
     private final MediaSessionManager manager;
     private MediaController current;
-    private boolean dragging;
+    private boolean dragging,access;
     private final MediaSessionManager.OnActiveSessionsChangedListener listener = this::select;
     private final MediaController.Callback callback = new MediaController.Callback() {
         @Override public void onMetadataChanged(MediaMetadata metadata) { update(); }
@@ -45,14 +44,24 @@ final class MediaPanel {
         view.setBackground(bg);
         view.setPadding(a.p(22), a.p(6), a.p(22), a.p(12));
         LinearLayout top = a.row();
-        a.add(top, a.image(R.drawable.spotify, "Spotify", v -> a.open("Spotify")), 56, 56);
-        a.flex(top, a.text("เพลง  ›", 20, v -> a.open("Spotify")), 1);
+        providerIcon=a.image(R.drawable.spotify,"เปิดแอปเพลง",v -> a.open(a.musicName()));
+        provider=a.text("",20,v -> a.open(a.musicName()));
+        provider.setOnLongClickListener(v -> {
+            String[] apps={"Spotify","YouTube Music"};
+            a.choose("แอปเพลง",apps,i -> {
+                a.prefs.edit().putString("musicProvider",apps[i]).apply();
+                refreshSource();
+            });
+            return true;
+        });
+        a.add(top,providerIcon,56,56);
+        a.flex(top,provider,1);
         a.add(top, a.image(R.drawable.expand, "ขยายเพลง", v -> a.expand("เพลง")), 56, 56);
         a.add(view, top, -1, 62);
-        art = a.image(R.drawable.sunset, "เปิดแอปเพลง", v -> a.open("Spotify"));
+        art = a.image(R.drawable.sunset, "เปิดแอปเพลง", v -> a.open(a.musicName()));
         art.setScaleType(ImageView.ScaleType.FIT_CENTER);
         a.flex(view, art, 1);
-        title = a.text("", 27, v -> a.open("Spotify"));
+        title = a.text("", 27, v -> a.open(a.musicName()));
         artist = a.text("", 19, v -> a.system(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
         artist.setTextColor(0xffd0c3cb);
         a.add(view, title, -1, 44);
@@ -78,15 +87,30 @@ final class MediaPanel {
         a.add(controls, play, 74, 70);
         a.flex(controls, a.image(R.drawable.next, "เพลงถัดไป", v -> key(KeyEvent.KEYCODE_MEDIA_NEXT)), 1);
         a.add(view, controls, -1, 76);
-        update();
+        refreshSource();
+    }
+
+    void refreshSource() {
+        String name=a.musicName();
+        provider.setText(name+"  ↗");
+        try { providerIcon.setImageDrawable(a.getPackageManager().getApplicationIcon(a.packageFor(name))); }
+        catch(android.content.pm.PackageManager.NameNotFoundException missing) {
+            providerIcon.setImageResource(name.equals("Spotify")?R.drawable.spotify:R.drawable.yt);
+        }
+        if(access) {
+            try { select(manager.getActiveSessions(new ComponentName(a,SessionAccess.class)));return; }
+            catch(SecurityException denied) { access=false; }
+        }
+        select(null);
     }
 
     void start() {
         ComponentName name = new ComponentName(a, SessionAccess.class);
         try {
             manager.addOnActiveSessionsChangedListener(listener, name);
+            access=true;
             select(manager.getActiveSessions(name));
-        } catch (SecurityException denied) { select(null); }
+        } catch (SecurityException denied) { access=false;select(null); }
     }
 
     void stop() {
@@ -98,13 +122,9 @@ final class MediaPanel {
     private void select(List<MediaController> sessions) {
         if (current != null) current.unregisterCallback(callback);
         current = null;
+        String source=a.packageFor(a.musicName());
         if (sessions != null) for (MediaController candidate : sessions) {
-            PlaybackState state = candidate.getPlaybackState();
-            if (current == null) current = candidate;
-            if (state != null && state.getState() == PlaybackState.STATE_PLAYING) {
-                current = candidate;
-                break;
-            }
+            if (source.equals(candidate.getPackageName())) { current=candidate;break; }
         }
         if (current != null) current.registerCallback(callback);
         update();
@@ -112,8 +132,9 @@ final class MediaPanel {
 
     private void update() {
         MediaMetadata data = current == null ? null : current.getMetadata();
-        title.setText(data == null ? "เลือกเพลง" : data.getDescription().getTitle());
-        artist.setText(data == null ? "แตะเพื่ออนุญาตการแสดงข้อมูลเพลง" : data.getDescription().getSubtitle());
+        title.setText(data == null ? "เปิด "+a.musicName() : data.getDescription().getTitle());
+        artist.setText(!access ? "แตะเพื่ออนุญาตการแสดงข้อมูลเพลง" :
+                data == null ? "เริ่มเล่นเพลงในแอปแล้วกลับ Home" : data.getDescription().getSubtitle());
         Bitmap cover = data == null ? null : data.getDescription().getIconBitmap();
         if (cover == null) art.setImageResource(R.drawable.sunset);
         else art.setImageBitmap(cover);
@@ -140,7 +161,16 @@ final class MediaPanel {
     }
 
     void key(int code) {
+        if(current!=null) {
+            current.dispatchMediaButtonEvent(new KeyEvent(KeyEvent.ACTION_DOWN,code));
+            current.dispatchMediaButtonEvent(new KeyEvent(KeyEvent.ACTION_UP,code));
+            return;
+        }
         AudioManager audio = a.getSystemService(AudioManager.class);
+        if(access || (!audio.isMusicActive() && code==KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)) {
+            if(code!=KeyEvent.KEYCODE_MEDIA_PAUSE) a.open(a.musicName());
+            return;
+        }
         audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, code));
         audio.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, code));
     }
