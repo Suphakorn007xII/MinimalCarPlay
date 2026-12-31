@@ -42,9 +42,6 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
-        <activity android:name="th.tq.car.MusicActivity" android:exported="false"
-            android:label="Minimal CarPlay - Music" android:resizeableActivity="true"
-            android:taskAffinity="th.tq.car.music"/>
         <receiver android:name="th.tq.car.UpdateResult" android:exported="false"/>
         <service android:name="th.tq.car.SessionAccess" android:exported="true"
             android:label="Minimal CarPlay - Media"

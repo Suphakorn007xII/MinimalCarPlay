@@ -7,6 +7,9 @@ build/
 *-PRIVATE.apk*
 gemini-test.key
 key.txt
+key copy*.txt
+map.txt
+map copy*.txt
 gemini.txt
 .gradle/
 local.properties

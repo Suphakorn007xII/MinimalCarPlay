@@ -209,8 +209,8 @@ final class Voice {
         if(s.contains("แบ่งจอ") || s.contains("แบ่งหน้าจอ") || s.contains("แบ่งครึ่ง") ||
                 (s.contains("แผนที่") && s.contains("เพลง"))) {
             boolean half=s.contains("ครึ่ง") || s.contains("50");
-            a.prefs.edit().putBoolean("half",half).putString("panel0","Maps").putString("panel1","เพลง").apply();
-            a.home();return;
+            a.prefs.edit().putBoolean("equalPanels",half).apply();
+            a.fullPanel("split");return;
         }
         if(s.matches(".*(ลด|เบา|เพิ่ม|หรี่|ปรับ|ดัง).*(เสียง|สว่าง|แสง).*")) {
             boolean sound=s.contains("เสียง");

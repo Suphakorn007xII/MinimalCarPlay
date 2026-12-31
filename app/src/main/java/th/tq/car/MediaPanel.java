@@ -13,7 +13,6 @@ import android.media.session.MediaSession;
 import android.media.session.MediaSessionManager;
 import android.media.session.PlaybackState;
 import android.os.SystemClock;
-import android.provider.Settings;
 import android.service.notification.StatusBarNotification;
 import android.text.TextUtils;
 import android.view.Gravity;
@@ -71,28 +70,25 @@ final class MediaPanel {
             a.choose("แอปเพลง",apps,i -> {
                 a.prefs.edit().putString("musicProvider",apps[i]).apply();
                 refreshSource();
-                if(a.widgets!=null) a.home();
+                a.fullPanel("เพลง");
             });
             return true;
         });
         a.add(top,providerIcon,56,56);
         a.flex(top,provider,1);
         a.add(top,a.text("คิวเพลง",18,v -> queue()),88,56);
-        a.add(top, a.image(R.drawable.expand, a.widgets==null?"กลับ Home":"ขยายเพลง", v -> {
-            if(a.widgets==null) a.finishAndRemoveTask();
-            else a.expand("เพลง");
-        }), 56, 56);
+        a.add(top,a.image(R.drawable.expand,"ขยายเพลง",v->a.expand("เพลง")),56,56);
         a.add(body, top, -1, 62);
         a.flex(body,new View(a),1);
         title = a.text("", 29, v -> {
-            if(!access) a.system(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS);
+            if(!access) a.notificationAccess();
             else queue();
         });
         title.setTypeface(Typeface.DEFAULT_BOLD);
         title.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
         title.setShadowLayer(6,0,2,0xbb000000);
         artist = a.text("", 19, v -> {
-            if(!access) a.system(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS);
+            if(!access) a.notificationAccess();
             else queue();
         });
         artist.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
@@ -132,15 +128,15 @@ final class MediaPanel {
     }
 
     private void chooseMusic() {
-        if(a.widgets==null) a.open(shown);
-        else a.widgets.choose("เพลง");
+        a.widgets.choose("เพลง");
     }
 
     private void showProvider(String name) {
         if(name.equals(shown)) return;
         shown=name;
         provider.setText(name+"  ▾");
-        try { providerIcon.setImageDrawable(a.getPackageManager().getApplicationIcon(a.packageFor(name))); }
+        String pkg=current==null?a.packageFor(name):current.getPackageName();
+        try { providerIcon.setImageDrawable(a.getPackageManager().getApplicationIcon(pkg)); }
         catch(android.content.pm.PackageManager.NameNotFoundException missing) {
             providerIcon.setImageResource(name.equals("Spotify")?R.drawable.spotify:R.drawable.yt);
         }
@@ -173,10 +169,17 @@ final class MediaPanel {
                 String pkg=candidate.getPackageName();
                 String app=pkg.equals(a.packageFor("YouTube Music"))?"YouTube Music":
                         pkg.equals(a.packageFor("Spotify"))?"Spotify":pkg.equals(a.packageFor("YouTube"))?"YouTube":null;
-                if(app==null) continue;
                 PlaybackState state=candidate.getPlaybackState();
                 boolean playing=state!=null && state.getState()==PlaybackState.STATE_PLAYING;
                 boolean same=current!=null && current.getSessionToken().equals(candidate.getSessionToken());
+                if(app==null) {
+                    if(!playing && !same) continue;
+                    if(same) app=shown;
+                    else try {
+                        android.content.pm.PackageManager pm=a.getPackageManager();
+                        app=pm.getApplicationLabel(pm.getApplicationInfo(pkg,0)).toString();
+                    } catch(android.content.pm.PackageManager.NameNotFoundException missing) { app="สื่อระบบ"; }
+                }
                 int rank=PlaybackPriority.rank(playing,app.equals(preferred),same);
                 if(rank>score) { best=candidate;score=rank;name=app; }
             }
@@ -194,7 +197,8 @@ final class MediaPanel {
     private void update() {
         if(!started) return;
         MediaMetadata data = current == null ? null : current.getMetadata();
-        StatusBarNotification note=SessionAccess.song(a.packageFor(shown),current==null?null:current.getSessionToken());
+        StatusBarNotification note=SessionAccess.song(current==null?a.packageFor(shown):current.getPackageName(),
+                current==null?null:current.getSessionToken());
         Notification n=note==null?null:note.getNotification();
         CharSequence track=data==null?null:data.getDescription().getTitle();
         CharSequence by=data==null?null:data.getDescription().getSubtitle();
@@ -205,8 +209,8 @@ final class MediaPanel {
             if(TextUtils.isEmpty(by)) by=n.extras.getCharSequence(Notification.EXTRA_TEXT);
         }
         boolean permission=!access && n==null;
-        title.setText(permission?"แตะเพื่ออนุญาตข้อมูลเพลง":TextUtils.isEmpty(track)?"รอชื่อเพลงจากแอป":track);
-        artist.setText(permission?"เปิดสิทธิ์อ่านการแจ้งเตือน • Minimal CarPlay":TextUtils.isEmpty(by)?shown:by);
+        title.setText(permission?"แตะเพื่อเปิดสิทธิ์เพลง":TextUtils.isEmpty(track)?"รอชื่อเพลงจากแอป":track);
+        artist.setText(permission?"อ่านการแจ้งเตือน • Minimal CarPlay":TextUtils.isEmpty(by)?shown:by);
         Bitmap cover = data == null ? null : data.getDescription().getIconBitmap();
         if(cover!=null && cover.isRecycled()) cover=null;
         if(!matches) note=null;
@@ -228,7 +232,10 @@ final class MediaPanel {
     void progress() {
         PlaybackState state = current == null ? null : current.getPlaybackState();
         boolean active = state != null && state.getState() == PlaybackState.STATE_PLAYING;
-        play.setImageResource(active ? R.drawable.pause : R.drawable.play);
+        boolean audible=active || (state==null && a.getSystemService(AudioManager.class).isMusicActive());
+        a.dashboard.song(!access?"เพลง / Bluetooth":title.getText(),
+                !access?"แตะเพื่อดูข้อมูลเพลง":artist.getText(),audible);
+        play.setImageResource(audible ? R.drawable.pause : R.drawable.play);
         seek.setEnabled(state != null && seek.getMax() > 0 && (state.getActions() & PlaybackState.ACTION_SEEK_TO) != 0);
         if (dragging) return;
         long pos = state == null ? 0 : state.getPosition();
@@ -283,7 +290,7 @@ final class MediaPanel {
             if(i==0) dispatch(KeyEvent.KEYCODE_MEDIA_PLAY);
             if(i==1) chooseMusic();
             if(i==2) a.open(a.musicName());
-            if(i==3) a.system(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS);
+            if(i==3) a.notificationAccess();
         });
     }
 

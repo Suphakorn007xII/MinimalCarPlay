@@ -2,7 +2,7 @@ package th.tq.car;
 
 import android.app.AlertDialog;
 import android.content.Intent;
-import android.provider.Settings;
+import android.net.Uri;
 import android.view.Gravity;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -23,7 +23,7 @@ final class MapPanel {
         a.add(top,a.button("ค้นหา",v->search()),120,58);
         a.add(top,a.image(R.drawable.expand,"ขยาย",v->a.expand("Maps")),64,58);
         a.add(view,top,-1,72);
-        guide=a.text("",32,v->start(""));
+        guide=a.text("",32,v->search());
         guide.setSingleLine(false);
         guide.setMaxLines(5);
         guide.setGravity(Gravity.CENTER);
@@ -34,21 +34,21 @@ final class MapPanel {
         status.setSingleLine(false);
         status.setMaxLines(2);
         a.add(view,status,-1,86);
-        a.add(view,a.button("Google Maps + เพลง",v->start("")),-1,76);
+        a.add(view,a.button("เปิด Google Maps ↗",v->start("")),-1,76);
     }
 
     void tick() {
         if(view.getParent()==null) return;
         boolean enabled=a.prefs.getBoolean("mapsBanner",false);
         String line=enabled?SessionAccess.instruction:null;
-        guide.setText(line==null?"ไปที่ไหน?":line);
+        guide.setText(line==null?"Google Maps":line);
         status.setText(!enabled?"แตะเพื่อแสดงคำเลี้ยวจาก Google Maps":!SessionAccess.connected()?
                 "แตะเพื่ออนุญาตอ่านการแจ้งเตือน":line==null?"รอข้อมูลนำทางจาก Google Maps":"กำลังนำทาง • Google Maps");
     }
 
     private void access() {
         if(a.prefs.getBoolean("mapsBanner",false)) {
-            if(!SessionAccess.connected()) a.system(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS);
+            if(!SessionAccess.connected()) a.notificationAccess();
             else a.open("Maps");
             return;
         }
@@ -57,7 +57,7 @@ final class MapPanel {
             .setPositiveButton("เปิดใช้",(d,i)->{
                 a.prefs.edit().putBoolean("mapsBanner",true).apply();
                 SessionAccess.refresh();
-                if(!SessionAccess.connected()) a.system(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS);
+                if(!SessionAccess.connected()) a.notificationAccess();
             }).setNegativeButton("ยกเลิก",null).show();
     }
 
@@ -70,10 +70,8 @@ final class MapPanel {
     }
 
     void start(String query) {
-        if(a.getPackageManager().getLaunchIntentForPackage(a.packageFor("Maps"))==null) {
-            a.open("Maps");return;
-        }
-        a.launch(new Intent(a,MusicActivity.class).putExtra("destination",query)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP));
+        if(query.isEmpty()) { a.open("Maps");return; }
+        Intent route=new Intent(Intent.ACTION_VIEW,Uri.parse("google.navigation:q="+Uri.encode(query)+"&mode=d"));
+        if(!a.launch(route.setPackage(a.packageFor("Maps")))) a.message("เปิด Google Maps ไม่ได้");
     }
 }

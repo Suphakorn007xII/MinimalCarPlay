@@ -8,7 +8,33 @@ android {
         applicationId 'th.tq.car'
         minSdk 26
         targetSdk 33
-        versionCode 6
-        versionName '0.6.0'
+        versionCode 7
+        versionName '0.7.0'
+    }
+}
+
+// Only the explicit local probe build includes Maps and its Android-restricted key.
+if (project.hasProperty('mapsProbe')) {
+    def envFile = rootProject.file('.env')
+    def keys = envFile.readLines('UTF-8').collect { line ->
+        def match = line =~ /^\s*GOOGLE_MAPS_API_KEY\s*=\s*["']?(AIza[\w-]{35})["']?\s*(?:#.*)?$/
+        match.matches() ? match.group(1) : null
+    }.findAll()
+    if (keys.size() != 1) throw new GradleException('Expected one GOOGLE_MAPS_API_KEY in .env')
+    layout.buildDirectory.set(rootProject.layout.buildDirectory.dir('private/maps-probe'))
+    android {
+        buildToolsVersion '35.0.0'
+        sourceSets.debug {
+            java.srcDir 'src/mapsProbe/java'
+            manifest.srcFile 'src/mapsProbe/AndroidManifest.xml'
+        }
+        buildTypes.debug {
+            debuggable false
+            manifestPlaceholders = [mapsProbeKey: keys.first()]
+        }
+        signingConfigs.debug.storeFile = rootProject.file('.tools/debug.keystore')
+    }
+    dependencies {
+        debugImplementation 'com.google.android.gms:play-services-maps:19.2.0'
     }
 }

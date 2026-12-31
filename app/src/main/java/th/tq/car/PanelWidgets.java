@@ -51,15 +51,32 @@ final class PanelWidgets extends AppWidgetHost {
 
     private String app(String panel) { return panel.equals("Maps")?"Google Maps":a.musicName(); }
     private String pref(String pkg) { return "widget."+pkg; }
-    void builtIn(String panel) {
-        a.prefs.edit().putBoolean("native."+a.packageFor(app(panel)),true).apply();
+    private static final String FULL="fullWidget";
+    void chooseFull() {
+        ArrayList<AppWidgetProviderInfo> options=new ArrayList<>();
+        ArrayList<String> labels=new ArrayList<>();
+        labels.add("แผงเพลง");
+        if(manager!=null) try {
+            for(AppWidgetProviderInfo info:manager.getInstalledProviders()) {
+                if((info.widgetCategory & AppWidgetProviderInfo.WIDGET_CATEGORY_HOME_SCREEN)==0) continue;
+                options.add(info);
+                labels.add(info.loadLabel(a.getPackageManager())+" • "+info.minWidth+" × "+info.minHeight);
+            }
+        } catch(RuntimeException unavailable) { a.message("ระบบไม่อนุญาตให้อ่านวิดเจ็ต"); }
+        a.choose("หน้าสื่อ • วิดเจ็ตที่ติดตั้ง",labels.toArray(new String[0]),i->{
+            if(i==0) {
+                release(a.prefs.getInt(pref(FULL),0));
+                a.prefs.edit().remove(pref(FULL)).apply();
+                a.fullPanel("เพลง");
+            } else bind(FULL,options.get(i-1));
+        });
     }
 
     void choose(String panel) {
         String name=app(panel),pkg=a.packageFor(name);
         ArrayList<AppWidgetProviderInfo> options=new ArrayList<>();
         ArrayList<String> labels=new ArrayList<>();
-        labels.add(panel.equals("Maps")?"Google Maps + เพลง":"ปกเพลงเต็มแผง • Launcher");
+        labels.add(panel.equals("Maps")?"คำแนะนำจาก Google Maps":"ปกเพลงเต็มแผง • Launcher");
         if(manager!=null) {
             try {
                 for(AppWidgetProviderInfo info:manager.getInstalledProviders()) {
@@ -76,7 +93,7 @@ final class PanelWidgets extends AppWidgetHost {
                 int old=a.prefs.getInt(pref(pkg),0);
                 a.prefs.edit().remove(pref(pkg)).apply();
                 release(old);
-                a.home();
+                a.fullPanel("split");
             } else if(index==labels.size()-1) a.open(name);
             else bind(pkg,options.get(index-1));
         });
@@ -103,7 +120,7 @@ final class PanelWidgets extends AppWidgetHost {
 
     private AppWidgetProviderInfo bound(int id,String pkg) {
         AppWidgetProviderInfo info=manager.getAppWidgetInfo(id);
-        return info!=null && info.provider.getPackageName().equals(pkg)?info:null;
+        return info!=null && (FULL.equals(pkg) || info.provider.getPackageName().equals(pkg))?info:null;
     }
 
     private void configure() {
@@ -127,9 +144,10 @@ final class PanelWidgets extends AppWidgetHost {
         // Keep the old widget until both permission and configuration have succeeded.
         int old=a.prefs.getInt(pref(target),0);
         a.prefs.edit().putInt(pref(target),pending).putBoolean("native."+target,false).apply();
+        boolean full=FULL.equals(target);
         pending=0;target=null;
         release(old);
-        a.home();
+        a.fullPanel(full?"เพลง":"split");
     }
 
     private void release(int id) {
@@ -138,8 +156,11 @@ final class PanelWidgets extends AppWidgetHost {
     private void cancel() { release(pending);pending=0;target=null; }
     private void failed() { cancel();a.message("เพิ่มวิดเจ็ตไม่ได้ ตรวจสิทธิ์วิดเจ็ตของเครื่อง"); }
 
+    View fullView() { return view(FULL); }
+
     View view(String panel) {
-        String name=app(panel),pkg=a.packageFor(name);
+        boolean full=FULL.equals(panel);
+        String name=full?"สื่อ":app(panel),pkg=full?FULL:a.packageFor(name);
         int id=a.prefs.getInt(pref(pkg),0);
         if(id==0 || manager==null || a.prefs.getBoolean("native."+pkg,true)) return null;
         try {
@@ -155,8 +176,8 @@ final class PanelWidgets extends AppWidgetHost {
             });
             LinearLayout container=a.column(),bar=a.row();
             container.setBackground(a.bg(0xff1b2532));
-            a.flex(bar,a.text(name+"  •  วิดเจ็ต ▾",19,v->choose(panel)),1);
-            a.add(bar,a.image(R.drawable.expand,"สลับเต็มจอ",v->a.expand(panel)),62,58);
+            a.flex(bar,a.text(name+"  •  วิดเจ็ต ▾",19,v->{if(full) chooseFull();else choose(panel);}),1);
+            if(!full) a.add(bar,a.image(R.drawable.expand,"สลับเต็มจอ",v->a.expand(panel)),62,58);
             a.add(container,bar,-1,60);
             a.flex(container,widget,1);
             return container;
