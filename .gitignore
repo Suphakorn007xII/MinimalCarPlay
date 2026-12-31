@@ -4,6 +4,8 @@
 build/
 *.jks
 *.keystore
+*-PRIVATE.apk*
+gemini-test.key
 .gradle/
 local.properties
 .idea/

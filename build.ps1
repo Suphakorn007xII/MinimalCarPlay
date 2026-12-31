@@ -1,3 +1,4 @@
+param([switch]$PrivateTest)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 $env:JAVA_HOME = (Get-Item '.tools/java/jdk-*' | Select-Object -First 1).FullName
@@ -7,6 +8,12 @@ $sdk = "$PSScriptRoot/.tools/sdk/android-35/android.jar"
 $osm = "$PSScriptRoot/.tools/osm/classes.jar"
 $out = "$PSScriptRoot/build"
 $src = "$PSScriptRoot/app/src/main"
+if (Test-Path "$src/assets/gemini-test.key") { throw 'Remove the test credential from shared assets before building.' }
+if ($PrivateTest) {
+    $setting = [regex]::Match([IO.File]::ReadAllText("$PSScriptRoot/.env"),
+        '(?m)^[ \t]*GEMINI_API_KEY[ \t]*=[ \t]*(["'']?)([A-Za-z0-9._-]{20,256})\1[ \t]*(?:#.*)?\r?$')
+    if (!$setting.Success) { throw 'Expected GEMINI_API_KEY in .env' }
+}
 function Run($file) {
     & $file @args
     if ($LASTEXITCODE) { throw "$file exited with $LASTEXITCODE" }
@@ -32,7 +39,34 @@ $key = "$PSScriptRoot/.tools/debug.keystore"
 if (!(Test-Path $key)) {
     Run "$java/keytool.exe" -genkeypair -keystore $key -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname 'CN=Android Debug,O=Android,C=US'
 }
-$apk = "$out/MinimalCarPlay-v$versionName.apk"
-Run "$java/java.exe" -jar "$tools/lib/apksigner.jar" sign --ks $key --ks-pass pass:android --out $apk "$work/aligned.apk"
-Run "$java/java.exe" -jar "$tools/lib/apksigner.jar" verify --verbose $apk
-Write-Host $apk
+function SignApk($unsigned, $apk) {
+    Run "$java/java.exe" -jar "$tools/lib/apksigner.jar" sign --ks $key --ks-pass pass:android --out $apk $unsigned
+    Run "$java/java.exe" -jar "$tools/lib/apksigner.jar" verify --verbose $apk
+    Write-Host $apk
+}
+SignApk "$work/aligned.apk" "$out/MinimalCarPlay-v$versionName.apk"
+if ($PrivateTest) {
+    # Add only the selected setting to a separate copy, never the shared Android assets.
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    New-Item -ItemType Directory -Force "$out/private" | Out-Null
+    $copy = "$work/test.apk"
+    $aligned = "$work/test-aligned.apk"
+    try {
+        Copy-Item "$work/base.apk" $copy
+        $archive = [IO.Compression.ZipFile]::Open($copy, 'Update')
+        try {
+            $stream = $archive.CreateEntry('assets/gemini-test.key').Open()
+            try {
+                $bytes = [Text.Encoding]::UTF8.GetBytes($setting.Groups[2].Value)
+                $stream.Write($bytes, 0, $bytes.Length)
+            } finally { $stream.Dispose() }
+        } finally { $archive.Dispose() }
+        Run "$tools/zipalign.exe" 4 $copy $aligned
+        Write-Warning 'PRIVATE test APK contains a recoverable API key. Do not publish.'
+        SignApk $aligned "$out/private/MinimalCarPlay-v$versionName-PRIVATE.apk"
+    } finally {
+        foreach ($temp in @($copy,$aligned)) {
+            if (Test-Path $temp) { Remove-Item -LiteralPath $temp }
+        }
+    }
+}

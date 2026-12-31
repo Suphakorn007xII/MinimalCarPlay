@@ -2,13 +2,17 @@ package th.tq.car;
 
 import android.app.AlertDialog;
 import android.content.Intent;
+import android.net.ConnectivityManager;
+import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.speech.RecognizerIntent;
 import android.text.InputType;
 import android.view.KeyEvent;
 import android.view.WindowManager;
 import android.widget.EditText;
+import android.widget.TextView;
 import java.io.ByteArrayOutputStream;
+import java.io.FileNotFoundException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
@@ -20,15 +24,101 @@ final class Voice {
     private final HomeActivity a;
     private final Gemini gemini;
     private boolean busy;
+    private boolean privateBuild;
+    private int keyRevision;
+    private String testStatus="ยังไม่ได้ทดสอบ";
 
     Voice(HomeActivity home) {
         a=home;
         gemini=new Gemini(a.prefs);
+        loadTestKey(false);
     }
 
     boolean enabled() { return a.prefs.contains("gemini.encrypted"); }
 
+    String keyStatus() {
+        String source=enabled()?"ตั้งคีย์แล้ว":"ไม่ได้ตั้งค่า";
+        return privateBuild?"รุ่นส่วนตัว • "+source:source;
+    }
+
+    private void loadTestKey(boolean replace) {
+        try(InputStream in=a.getAssets().open("gemini-test.key")) {
+            privateBuild=true;
+            if(!replace && (enabled() || a.prefs.getBoolean("gemini.disabled",false))) return;
+            ByteArrayOutputStream bytes=new ByteArrayOutputStream();
+            byte[] buffer=new byte[256];
+            int n;
+            while((n=in.read(buffer))!=-1) {
+                if(bytes.size()+n>256) throw new IllegalArgumentException();
+                bytes.write(buffer,0,n);
+            }
+            gemini.store(KeyFile.parse(bytes.toString("UTF-8")));
+            keyChanged();
+            a.message("นำเข้าคีย์ทดสอบแล้ว • ทดสอบได้ในเมนูผู้ช่วยเสียง");
+        } catch(FileNotFoundException normalBuild) {
+            privateBuild=false;
+        } catch(Exception failure) {
+            a.message("นำเข้าคีย์ทดสอบไม่ได้ ลองใหม่ที่เมนูผู้ช่วยเสียง");
+        }
+    }
+
+    private void keyChanged() {
+        keyRevision++;
+        testStatus="ยังไม่ได้ทดสอบ";
+    }
+
+    String status() { return testStatus; }
+
+    String services() {
+        ConnectivityManager cm=a.getSystemService(ConnectivityManager.class);
+        NetworkCapabilities net=cm.getNetworkCapabilities(cm.getActiveNetwork());
+        boolean online=net!=null && net.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+        boolean speech=new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).resolveActivity(a.getPackageManager())!=null;
+        return "อินเทอร์เน็ต: "+(online?"เชื่อมต่อ":"ยังไม่ยืนยัน")+"     รับเสียง: "+(speech?"พบบริการ":"ไม่พบบริการ");
+    }
+
+    void test(TextView result) {
+        if(!enabled()) { a.message("ยังไม่มีคีย์ Gemini");return; }
+        if(busy) { a.message("กรุณารอคำขอก่อนหน้า");return; }
+        final int revision=keyRevision;
+        busy=true;
+        result.setText("กำลังทดสอบ "+Gemini.MODEL+"…");
+        new Thread(()->{
+            String outcome;
+            try {
+                // Exercise the real classifier without dispatching an action to the car.
+                String action=gemini.request("เปิดแผนที่").getString("action");
+                outcome="map".equals(action)?"เชื่อมต่อสำเร็จ • เข้าใจคำสั่งแผนที่":"เชื่อมต่อได้ แต่ตีความคำสั่งไม่ตรง";
+            } catch(Exception error) {
+                outcome=Gemini.describe(error);
+            }
+            final String message=outcome;
+            a.runOnUiThread(()->{
+                busy=false;
+                if(a.isDestroyed() || revision!=keyRevision) return;
+                testStatus=message;
+                result.setText(message);
+                if(a.hasWindowFocus()) a.message(message);
+            });
+        },"gemini-test").start();
+    }
+
     void configure(Runnable refresh) {
+        if(privateBuild) {
+            a.choose("Gemini • รุ่นทดสอบส่วนตัว",new String[]{"ใช้คีย์จาก APK ทดสอบ","กรอกหรือวางคีย์อื่น","ปิด Gemini"},i -> {
+                if(i==1) { editKey(refresh);return; }
+                if(i==0) loadTestKey(true);else disable();
+                refresh.run();
+            });
+        } else editKey(refresh);
+    }
+
+    private void disable() {
+        a.prefs.edit().remove("gemini.encrypted").putBoolean("gemini.disabled",true).apply();
+        keyChanged();
+    }
+
+    private void editKey(Runnable refresh) {
         EditText field=new EditText(a);
         field.setHint("Gemini API Key");
         field.setSingleLine();
@@ -39,7 +129,7 @@ final class Voice {
             .setView(field).setPositiveButton("บันทึก",(d,i)->{
                 save(field.getText().toString(),refresh);
             }).setNeutralButton("ปิดและลบคีย์",(d,i)->{
-                a.prefs.edit().remove("gemini.encrypted").apply();refresh.run();
+                disable();refresh.run();
             }).setNegativeButton("ยกเลิก",null).create();
         dialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         dialog.show();
@@ -48,6 +138,7 @@ final class Voice {
     private void save(String text,Runnable refresh) {
         try {
             gemini.store(KeyFile.parse(text));
+            keyChanged();
             refresh.run();a.message("บันทึกคีย์แล้ว");
         } catch(IllegalArgumentException invalid) { a.message("ไม่พบ Gemini API Key ในข้อความ"); }
         catch(Exception ex) { a.message("บันทึกคีย์ไม่ได้"); }
@@ -139,19 +230,20 @@ final class Voice {
         Matcher music=Pattern.compile("(?:เปิด|ฟัง|เล่น)เพลง(?:ของ)?\\s*(.*)").matcher(text);
         if(music.find()) { execute("music",music.group(1));return; }
         if(!enabled()) { a.message("ไม่เข้าใจคำสั่ง ลองเปิดเพลง หรือ เปิดแผนที่");return; }
+        final int revision=keyRevision;
         busy=true;a.message("Gemini กำลังแปลคำสั่ง");
         new Thread(()->{
             try {
                 org.json.JSONObject result=gemini.request(text);
                 a.runOnUiThread(()->{
                     busy=false;
-                    if(!a.isDestroyed() && a.hasWindowFocus() && enabled())
+                    if(!a.isDestroyed() && a.hasWindowFocus() && enabled() && revision==keyRevision)
                         execute(result.optString("action"),result.optString("query"));
                 });
             } catch(Exception error) {
                 a.runOnUiThread(()->{
                     busy=false;
-                    if(!a.isDestroyed()) a.message("ใช้ Gemini ไม่ได้ ตรวจคีย์ อินเทอร์เน็ต หรือโควตา");
+                    if(!a.isDestroyed() && revision==keyRevision) a.message(Gemini.describe(error));
                 });
             }
         },"voice-intent").start();

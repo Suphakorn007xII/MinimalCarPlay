@@ -486,9 +486,21 @@ public final class HomeActivity extends Activity {
                 lp.screenBrightness=-1;getWindow().setAttributes(lp);settings(2);
             });
         } else if (tab==3) {
-            option(body,"พูดภาษาไทย",v -> voice.listen());
-            option(body,"พิมพ์คำสั่ง",v -> voice.type());
-            option(body,"Gemini API   •   "+(voice.enabled()?"ตั้งคีย์แล้ว":"ไม่ได้ตั้งค่า"),v -> voice.configure(() -> settings(3)));
+            add(body,text(voice.services(),18,null),-1,44);
+            option(body,"Gemini API   •   "+voice.keyStatus(),v -> voice.configure(() -> settings(3)));
+            TextView result=text(voice.status(),19,null);
+            result.setSingleLine(false);
+            result.setMaxLines(2);
+            result.setTextColor(0xffa7deff);
+            add(body,result,-1,64);
+            option(body,"ทดสอบการเชื่อมต่อ   •   "+Gemini.MODEL,v -> voice.test(result));
+            add(body,text("ส่งคำทดสอบไป Google เมื่อกด • ใช้โควตา API",17,null),-1,42);
+            LinearLayout commands=row();
+            flex(commands,button("พูดภาษาไทย",v -> voice.listen()),1);
+            add(commands,new View(this),12,-1);
+            flex(commands,button("พิมพ์คำสั่ง",v -> voice.type()),1);
+            add(body,commands,-1,64);
+            add(body,new View(this),-1,12);
             option(body,"นำเข้า Gemini API Key จากไฟล์",v -> voice.pickKey());
             add(body,text("ลองพูด “นำทางไปสยาม” หรือ “เปิดเพลง Bodyslam”",20,null),-1,70);
             add(body,text("บริการรู้จำเสียงอาจประมวลผลออนไลน์",18,null),-1,56);
