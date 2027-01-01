@@ -9,6 +9,7 @@ public class ServiceBookCheck {
         ServiceBook book=new ServiceBook(null);
         Item oil=book.items.get(7);
         assert book.count(UNSET,start)==book.items.size();
+        assert book.count(DUE,start)==0 && book.count(SOON,start)==0 && !book.needsReading(start);
         oil.record(100000,start,10000,1,"service");
         assert oil.state(-1,start)==UNKNOWN;
         assert oil.state(107999,start.plusDays(23))==PLANNED;
@@ -19,6 +20,7 @@ public class ServiceBookCheck {
         assert oil.state(115000,start.plusDays(25))==DUE;
         book.odometer=109000;
         book.reading=start;
+        assert !book.needsReading(start.plusDays(6));
         assert book.needsReading(start.plusDays(7));
         assert book.list(false,start).get(0)==oil;
         oil.archived=true;

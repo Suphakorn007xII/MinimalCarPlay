@@ -92,6 +92,7 @@ public class HomeActivity extends Activity {
     private final Runnable tick = new Runnable() {
         @Override public void run() {
             if (media.view.isShown() || dashboard.view.isShown()) media.poll();
+            dashboard.tick();
             map.tick();
             maintenance.checkDay();
             levels();
@@ -693,7 +694,7 @@ public class HomeActivity extends Activity {
         add(body,text("ตั้งค่า   /   "+TABS[tab],26,null),-1,76);
         if (tab==0) {
             option(body,"Maintenance  •  บันทึกและเตือนซ่อมบำรุง",v->maintenance.openList());
-            option(body,"ภาพพื้นหลังหน้าแรก",v->dashboard.wallpaperMenu());
+            option(body,"ภาพพื้นหลังหน้าแรก  •  ตามเวลา / รูปส่วนตัว",v->dashboard.wallpaperMenu());
             option(body,"หน้าสื่อ • เพลงหรือวิดเจ็ตเต็มพื้นที่",v->widgets.chooseFull());
             for(int i=4;i<8;i++) {
                 int slot=i;

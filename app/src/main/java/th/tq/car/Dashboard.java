@@ -19,7 +19,8 @@ final class Dashboard {
     static final int PICK_IMAGE=701;
     private final HomeActivity a;
     final FrameLayout view;
-    private final ImageView backdrop,play,pause;
+    private final LakeWallpaper backdrop;
+    private final ImageView play,pause;
     private final TextView title;
     private final LinearLayout apps;
     private int request;
@@ -27,9 +28,7 @@ final class Dashboard {
     Dashboard(HomeActivity host) {
         a=host;
         view=new FrameLayout(a);
-        backdrop=new ImageView(a);
-        backdrop.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        backdrop.setImageResource(R.drawable.twilight);
+        backdrop=new LakeWallpaper(a);
         backdrop.setOnLongClickListener(v->{ wallpaperMenu();return true; });
         view.addView(backdrop,-1,-1);
         View shade=new View(a);
@@ -67,8 +66,14 @@ final class Dashboard {
         apps.setBackground(a.bg(0xe00b2539));
         a.flex(bottom,apps,43);
         String uri=a.prefs.getString("wallpaper",null);
-        if(uri!=null) load(Uri.parse(uri));
+        int mode=a.prefs.getInt("lakeMode",0);
+        if(uri!=null || mode==3) {
+            backdrop.setImageResource(R.drawable.twilight);
+            if(uri!=null) load(Uri.parse(uri));
+        } else backdrop.mode(true,mode==0);
     }
+
+    void tick() { backdrop.tick(); }
 
     void song(CharSequence track,PlaybackPriority.Controls controls) {
         title.setText(track);
@@ -100,14 +105,19 @@ final class Dashboard {
     }
 
     void wallpaperMenu() {
-        a.choose("ภาพพื้นหลัง",new String[]{"เลือกรูปจากเครื่อง","คืนค่าภูเขายามเย็น"},i->{
-            if(i==0) {
+        a.choose("ภาพพื้นหลัง • ตามเวลาบนจอรถ",new String[]{
+                "ทะเลสาบ 4 ช่วงเวลา • เคลื่อนไหว",
+                "ทะเลสาบ 4 ช่วงเวลา • ภาพนิ่ง",
+                "เลือกรูปจากเครื่อง","ภูเขายามเย็น • ภาพเดิม"},i->{
+            if(i==2) {
                 Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE);
                 try { a.startActivityForResult(pick,PICK_IMAGE); }
                 catch(android.content.ActivityNotFoundException ex) { a.message("ไม่พบตัวเลือกรูปภาพ"); }
             } else {
                 request++;
-                backdrop.setImageResource(R.drawable.twilight);
+                a.prefs.edit().putInt("lakeMode",i).apply();
+                backdrop.mode(i!=3,i==0);
+                if(i==3) backdrop.setImageResource(R.drawable.twilight);
                 save(null);
             }
         });
@@ -141,6 +151,7 @@ final class Dashboard {
                     try {
                         a.getContentResolver().takePersistableUriPermission(uri,Intent.FLAG_GRANT_READ_URI_PERMISSION);
                         save(uri);
+                        backdrop.mode(false,false);
                         backdrop.setImageBitmap(bitmap);
                     } catch(SecurityException denied) { a.message("ไม่สามารถใช้รูปนี้ได้"); }
                 });

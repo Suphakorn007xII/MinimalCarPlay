@@ -39,6 +39,7 @@ final class Maintenance {
     Maintenance(HomeActivity activity) {
         a=activity;
         badge=a.text("Maintenance",21,v->openList());
+        badge.setVisibility(View.GONE);
         badge.setPadding(a.p(20),0,a.p(20),0);
         Drawable icon=a.getDrawable(R.drawable.service_wrench).mutate();
         icon.setBounds(0,0,a.p(34),a.p(34));
@@ -63,9 +64,15 @@ final class Maintenance {
 
     void refresh() {
         checked=LocalDate.now();
-        if(book==null) { badge.setText("Maintenance • อ่านข้อมูลไม่ได้");return; }
+        if(book==null) {
+            badge.setText("Maintenance • อ่านข้อมูลไม่ได้");
+            badge.setBackground(a.bg(0xffa32932));
+            badge.setVisibility(View.VISIBLE);
+            return;
+        }
         int due=book.count(ServiceBook.DUE,checked),soon=book.count(ServiceBook.SOON,checked);
         boolean stale=book.needsReading(checked);
+        badge.setVisibility(due>0 || soon>0 || stale?View.VISIBLE:View.GONE);
         String label="Maintenance";
         if(due>0) label+="  •  ถึงกำหนด "+due;
         if(soon>0) label+="  •  ใกล้ครบ "+soon;
