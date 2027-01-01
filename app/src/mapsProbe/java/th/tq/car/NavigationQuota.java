@@ -4,7 +4,7 @@ import java.time.Instant;
 import java.time.YearMonth;
 import java.time.ZoneId;
 
-// One instance models one billing account, not one route or one driver.
+// Historical quota simulator; not compiled into v1.
 final class NavigationQuota {
     static final int FREE=1000, FIRST=800, SECOND=900, STOP=950;
     private static final ZoneId PACIFIC=ZoneId.of("America/Los_Angeles");

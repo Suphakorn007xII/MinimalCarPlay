@@ -76,7 +76,7 @@ final class PanelWidgets extends AppWidgetHost {
         String name=app(panel),pkg=a.packageFor(name);
         ArrayList<AppWidgetProviderInfo> options=new ArrayList<>();
         ArrayList<String> labels=new ArrayList<>();
-        labels.add(panel.equals("Maps")?(MapPanel.LIVE?"Google Maps สด • ตามตำแหน่งรถ":"คำแนะนำจาก Google Maps"):"ปกเพลงเต็มแผง • Launcher");
+        labels.add(panel.equals("Maps")?"คำแนะนำจาก Google Maps":"ปกเพลงเต็มแผง • Launcher");
         if(manager!=null) {
             try {
                 for(AppWidgetProviderInfo info:manager.getInstalledProviders()) {

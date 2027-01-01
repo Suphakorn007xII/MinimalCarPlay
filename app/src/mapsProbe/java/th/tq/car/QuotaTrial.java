@@ -11,7 +11,7 @@ import java.util.Set;
 
 import static th.tq.car.NavigationQuota.*;
 
-// Deliberately disconnected from Maps intents: those do not consume Navigation SDK quota.
+// Historical simulator, isolated from the launcher build.
 final class QuotaTrial {
     private final HomeActivity a;
     private NavigationQuota trial=new NavigationQuota();

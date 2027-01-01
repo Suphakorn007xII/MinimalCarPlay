@@ -4,43 +4,15 @@ plugins {
 android {
     namespace 'th.tq.car'
     compileSdk 35
+    buildToolsVersion '35.0.0'
     defaultConfig {
         applicationId 'th.tq.car'
         minSdk 26
         targetSdk 33
-        versionCode 114
-        versionName '0.10.7'
+        versionCode 116
+        versionName '1.0.0'
     }
 }
 
-// Only the explicit private build includes Maps and its Android-restricted key.
-android.sourceSets.release.java.srcDir 'src/noMaps/java'
-if (project.hasProperty('mapsProbe')) {
-    def envFile = rootProject.file('.env')
-    def keys = envFile.readLines('UTF-8').collect { line ->
-        def match = line =~ /^\s*GOOGLE_MAPS_API_KEY\s*=\s*["']?(AIza[\w-]{35})["']?\s*(?:#.*)?$/
-        match.matches() ? match.group(1) : null
-    }.findAll()
-    if (keys.size() != 1) throw new GradleException('Expected one GOOGLE_MAPS_API_KEY in .env')
-    layout.buildDirectory.set(rootProject.layout.buildDirectory.dir('private/maps-probe'))
-    android {
-        // The public installer and the unlocked Maps edition are consecutive updates.
-        defaultConfig.versionCode = 115
-        buildToolsVersion '35.0.0'
-        sourceSets.debug {
-            java.srcDir 'src/mapsProbe/java'
-            res.srcDir 'src/mapsProbe/res'
-            manifest.srcFile 'src/mapsProbe/AndroidManifest.xml'
-        }
-        buildTypes.debug {
-            debuggable false
-            manifestPlaceholders = [mapsProbeKey: keys.first()]
-        }
-        signingConfigs.debug.storeFile = rootProject.file('.tools/debug.keystore')
-    }
-    dependencies {
-        debugImplementation 'com.google.android.gms:play-services-maps:19.2.0'
-    }
-} else {
-    android.sourceSets.debug.java.srcDir 'src/noMaps/java'
-}
+// Both variants launch the installed Maps app; neither needs a Cloud key.
+android.sourceSets.main.java.srcDir 'src/noMaps/java'

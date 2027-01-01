@@ -7,7 +7,6 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 
 abstract class MapBase {
-    static final int LOCATION_REQUEST=802;
     final HomeActivity a;
     final LinearLayout view;
     private boolean returnToPair;
@@ -18,11 +17,6 @@ abstract class MapBase {
     }
 
     abstract void tick();
-    void visible(boolean shown) {}
-    void permissionResult() {}
-    void lowMemory() {}
-    void destroy() {}
-    boolean clearRoute() { return false; }
 
     boolean consumeReturn() {
         boolean requested=returnToPair;
@@ -35,11 +29,8 @@ abstract class MapBase {
         a.open("Maps");
     }
 
-    void search() { preview(""); }
-
-    void preview(String query) {
+    void search() {
         EditText input=new EditText(a);
-        input.setText(query);
         input.setHint("ชื่อสถานที่หรือที่อยู่");input.setSingleLine();
         new AlertDialog.Builder(a).setTitle("เลือกปลายทางใน Google Maps").setView(input)
             .setMessage("ตรวจจุดหมายและกดเริ่มใน Google Maps เพื่อใช้เสียงและหาเส้นทางใหม่")
@@ -59,7 +50,6 @@ abstract class MapBase {
         String pkg=a.packageFor("Maps");
         if(a.launch(new Intent(Intent.ACTION_VIEW,uri).setPackage(pkg)) ||
                 (target.coordinates && a.launch(new Intent(Intent.ACTION_VIEW,review).setPackage(pkg)))) {
-            clearRoute();
             returnToPair=true;
             return;
         }

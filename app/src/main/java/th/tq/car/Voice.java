@@ -199,10 +199,11 @@ final class Voice {
         if(s.contains("กล้อง")) { a.open("กล้อง 360°");return; }
         if(s.matches("(เปิด)?(youtubemusic|ยูทูบมิวสิค|ยูทูปมิวสิค)")) {
             a.prefs.edit().putString("musicProvider","YouTube Music").apply();
-            a.media.refreshSource();a.musicPage("YouTube Music","");return;
+            a.media.refreshSource();a.open("YouTube Music");return;
         }
-        if(s.matches("(เปิด)?(googlemaps?|กูเกิลแมป|กูเกิลแมพ)")) { a.fullPanel("Maps");return; }
-        if(s.contains("แผนที่เต็มจอ")) { a.fullPanel("Maps");return; }
+        if(s.matches("(เปิด)?(youtube|ยูทูบ|ยูทูป)")) { a.open("YouTube");return; }
+        if(s.matches("(เปิด)?(spotify|สปอติฟาย|สปอติฟายด์)")) { a.open("Spotify");return; }
+        if(s.matches("(เปิด)?(googlemaps?|กูเกิลแมป|กูเกิลแมพ|แผนที่)(เต็มจอ)?")) { a.open("Maps");return; }
         if(s.contains("เพลงเต็มจอ")) { a.fullPanel("เพลง");return; }
         if(s.matches("(เปิด|กลับ|กลับไป|ไป)?(หน้า)?คู่จอ(หน่อย|ครับ|ค่ะ)?")) { a.fullPanel("split");return; }
         if(s.matches("(กลับ|กลับไป|เปิด|ดู)(หน้า)?(นำทาง|เส้นทางสด|การนำทาง)")) { a.mapResumeTrip();return; }
@@ -225,7 +226,7 @@ final class Voice {
         if(s.contains("เพลงถัด")||s.contains("เพลงต่อไป")||s.contains("ข้ามเพลง")) { execute("next","");return; }
         if(s.contains("เพลงก่อน")||s.contains("ย้อนเพลง")) { execute("previous","");return; }
         if(s.matches(".*(หยุดเพลง|พักเพลง|หยุดเล่น|(?<!เ)ปิดเพลง).*")) { execute("pause","");return; }
-        if(!enabled() || s.matches("^(นำทางไป|พาผมไป|พาฉันไป|พาไป|เปิดแผนที่ไป).+")) { localSearch(text);return; }
+        if(!enabled() || s.matches("^(นำทาง|พาผมไป|พาฉันไป|พาไป|เปิดแผนที่).*")) { localSearch(text);return; }
         final int revision=keyRevision;
         busy=true;speech.processing(true);
         new Thread(()->{
@@ -260,7 +261,6 @@ final class Voice {
     }
 
     private void execute(String action,String query) {
-        String q=Uri.encode(query.trim());
         switch(action) {
             case "home":a.home();break;
             case "apps":a.drawer();break;
@@ -269,9 +269,11 @@ final class Voice {
                 break;
             case "music":
                 String player=a.musicName();
-                if(q.isEmpty()) a.media.key(KeyEvent.KEYCODE_MEDIA_PLAY);
+                if(query.trim().isEmpty()) a.media.key(KeyEvent.KEYCODE_MEDIA_PLAY);
                 else if(!a.media.playSearch(query)) {
-                    a.musicPage(player,query);
+                    Intent search=new Intent(android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH)
+                        .putExtra(android.app.SearchManager.QUERY,query).setPackage(a.packageFor(player));
+                    if(!a.launch(search)) a.open(player);
                 }
                 break;
             case "pause":a.media.key(KeyEvent.KEYCODE_MEDIA_PAUSE);break;

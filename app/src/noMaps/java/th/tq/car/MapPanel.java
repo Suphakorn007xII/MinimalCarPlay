@@ -6,7 +6,6 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 final class MapPanel extends MapBase {
-    static final boolean LIVE=false;
     private final TextView guide, status;
 
     MapPanel(HomeActivity host) {
@@ -20,8 +19,7 @@ final class MapPanel extends MapBase {
         a.add(view,top,-1,72);
         guide=a.text("",28,v->{
             if(SessionAccess.navigating()) resumeTrip();
-            else if(a.updates.hasMapsBundle) a.updates.unlockMaps();
-            else search();
+            else a.open("Maps");
         });
         guide.setSingleLine(false);
         guide.setMaxLines(5);
@@ -40,8 +38,7 @@ final class MapPanel extends MapBase {
         if(view.getParent()==null) return;
         boolean enabled=a.prefs.getBoolean("mapsBanner",false);
         String line=enabled?SessionAccess.instruction:null;
-        guide.setText(line!=null?line:a.updates.hasMapsBundle?"แตะเพื่อติดตั้ง Google Maps สด\nใช้รหัสหรือไฟล์ maps-unlock.txt":
-                "รุ่น Public • ไม่มีแผนที่สด\nเปิดนำทางในแอป Google Maps");
+        guide.setText(line!=null?line:"แตะเพื่อเปิด Google Maps ↗\nเลือก “นำทาง” เพื่อระบุจุดหมาย");
         status.setText(!enabled?"แตะเพื่อแสดงคำเลี้ยวจาก Google Maps":!SessionAccess.connected()?
                 "แตะเพื่ออนุญาตอ่านการแจ้งเตือน":line==null?"รอข้อมูลนำทางจาก Google Maps":"กำลังนำทาง • Google Maps");
     }
