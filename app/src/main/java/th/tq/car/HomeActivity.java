@@ -261,6 +261,10 @@ public class HomeActivity extends Activity {
     }
     @Override protected void onActivityResult(int request,int result,Intent data) {
         super.onActivityResult(request,result,data);
+        if(request==SpdAudio.SAVE) {
+            if(result==RESULT_OK && data!=null && data.getData()!=null) media.spd.save(data.getData());
+            return;
+        }
         if(request==Dashboard.PICK_IMAGE) {
             if(result==RESULT_OK && data!=null && data.getData()!=null) dashboard.load(data.getData());
             return;
@@ -327,11 +331,19 @@ public class HomeActivity extends Activity {
     boolean launch(Intent intent) {
         if(Intent.ACTION_MAIN.equals(intent.getAction()) && intent.getComponent()!=null) {
             String pkg=intent.getComponent().getPackageName();
+            if(pkg.equals(SpdAudio.MUSIC)) { media.spd.open();return true; }
             if(pkg.equals(packageFor("Maps"))) { fullPanel("Maps");return true; }
             for(String name:new String[]{"YouTube Music","YouTube","Spotify"}) {
                 if(pkg.equals(packageFor(name))) { musicPage(name,"");return true; }
             }
-            if(PlaybackPriority.bluetooth(pkg) || pkg.equals("com.tencent.ibg.joox")) {
+            if(PlaybackPriority.bluetooth(pkg)) {
+                choose("เสียง Bluetooth",new String[]{"เปิดแอปของรถ ↗","แผงควบคุมเพลง"},i->{
+                    if(i==1) fullPanel("เพลง");
+                    else if(!external(intent)) message("เปิดแอปไม่ได้");
+                });
+                return true;
+            }
+            if(pkg.equals("com.tencent.ibg.joox")) {
                 fullPanel("เพลง");
                 message("แผงควบคุมเพลง • กดค้างที่ไอคอนใน Apps เพื่อเปิดแอปจริง");
                 return true;
@@ -656,6 +668,15 @@ public class HomeActivity extends Activity {
     private ComponentName component(ResolveInfo info) {
         return new ComponentName(info.activityInfo.packageName,info.activityInfo.name);
     }
+    void chooseAudioSource() {
+        List<ResolveInfo> apps=installed();
+        if(apps.isEmpty()) { message("ไม่พบแอปที่เปิดได้");return; }
+        String[] names=new String[apps.size()];
+        for(int i=0;i<apps.size();i++) names[i]=apps.get(i).loadLabel(getPackageManager()).toString()+" ↗";
+        choose("เปิดแอปเสียงเดิมของรถ • เลือกจากทุกแอป",names,i->{
+            if(!external(Intent.makeMainActivity(component(apps.get(i))))) message("เปิดแอปไม่ได้");
+        });
+    }
     void mapShortcut(int slot, boolean inSettings) {
         List<ResolveInfo> list = installed();
         String[] labels = new String[list.size()+1];
@@ -858,7 +879,9 @@ public class HomeActivity extends Activity {
             add(body,text("ลองพูด “นำทางไปสยาม” หรือ “เปิดเพลง Bodyslam”",20,null),-1,70);
             add(body,text("บริการรู้จำเสียงอาจประมวลผลออนไลน์",18,null),-1,56);
         } else if(tab==4) {
-            option(body,"ตรวจข้อมูลเพลงจาก TQ9",v -> media.diagnostics());
+            option(body,"เปิดเครื่องเล่น SPD  •  เลือกเพลง BT ↗",v->media.spd.open());
+            option(body,"ตรวจสอบระบบ SPD Bluetooth / ส่งออกรายงาน",v -> media.diagnostics());
+            option(body,"เปิดแอปเสียงเดิมของรถ ↗",v -> chooseAudioSource());
             boolean auto=prefs.getBoolean(AUTO_BT,false) && btAllowed();
             option(body,"เล่นเพลง Bluetooth ต่ออัตโนมัติ   •   "+(auto?"เปิด":"ปิด"),v->{
                 if(auto) autoMusic(false);

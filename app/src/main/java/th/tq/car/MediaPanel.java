@@ -34,6 +34,8 @@ final class MediaPanel {
     private final TextView title, artist, times, provider;
     private final SeekBar seek;
     private final MediaSessionManager manager;
+    final SpdAudio spd;
+    private boolean sessionsReadable;
     private MediaController current;
     private MediaController bluetooth;
     private CharSequence trackName;
@@ -51,6 +53,7 @@ final class MediaPanel {
 
     MediaPanel(HomeActivity host) {
         a = host;
+        spd=new SpdAudio(host);
         manager = a.getSystemService(MediaSessionManager.class);
         view = new FrameLayout(a);
         view.setBackground(a.bg(0xff1c1d25));
@@ -169,6 +172,7 @@ final class MediaPanel {
 
     void stop() {
         started=false;
+        spd.disconnect();
         if (current != null) current.unregisterCallback(callback);
         current = null;bluetooth=null;
     }
@@ -179,18 +183,18 @@ final class MediaPanel {
         else a.fullPanel("เพลง");
     }
 
-    void diagnostics() {
+    void diagnostics() { spd.show(); }
+
+    String statusReport() {
         poll();
         StatusBarNotification note=SessionAccess.song(null,null);
-        new AlertDialog.Builder(a).setTitle("ตรวจข้อมูลเพลงจาก TQ9")
-            .setMessage("บริการอ่านการแจ้งเตือน: "+(SessionAccess.connected()?"เชื่อมต่อ":"ไม่เชื่อมต่อ")+
-                "\nเครื่องเล่นที่ Android รายงาน: "+sessionCount+
+        PlaybackState state=current==null?null:current.getPlaybackState();
+        return "บริการอ่านการแจ้งเตือน: "+(SessionAccess.connected()?"เชื่อมต่อ":"ไม่เชื่อมต่อ")+
+                "\nเครื่องเล่นที่ Android รายงาน: "+(sessionsReadable?String.valueOf(sessionCount):"ไม่มีสิทธิ์อ่าน")+
                 "\nเครื่องเล่นที่เลือก: "+(current==null?"ไม่พบ":current.getPackageName())+
                 "\nแจ้งเตือนเพลงล่าสุด: "+(note==null?"ไม่พบ":note.getPackageName())+
                 "\nชื่อเพลง: "+(TextUtils.isEmpty(trackName)?"ไม่พบ":fromNote?"จากการแจ้งเตือน":"จากเครื่องเล่น")+
-                "\n\nหากไม่พบสถานะ จะมีปุ่มเล่นและพักแยกกัน กดค้างที่ BT Music ใน Apps เพื่อเปิดแอปเดิมของรถ เลือกเสียง Bluetooth เปิดเพลงจากมือถือแล้วตรวจอีกครั้ง")
-            .setPositiveButton("ตรวจอีกครั้ง",(d,i)->diagnostics())
-            .setNeutralButton("สิทธิ์เพลง",(d,i)->a.notificationAccess()).setNegativeButton("ปิด",null).show();
+                "\nสถานะ / คำสั่งที่รองรับ: "+(state==null?"ไม่พบ":state.getState()+" / "+state.getActions());
     }
 
     void resumeBluetooth() {
@@ -213,10 +217,12 @@ final class MediaPanel {
         MediaController best=null;
         bluetooth=null;
         sessionCount=0;
+        sessionsReadable=false;
         int score=0;
         try {
             List<MediaController> sessions=manager.getActiveSessions(new ComponentName(a,SessionAccess.class));
             sessionCount=sessions.size();
+            sessionsReadable=true;
             access=true;
             for(MediaController candidate:sessions) {
                 String pkg=candidate.getPackageName();
@@ -254,6 +260,14 @@ final class MediaPanel {
                     a.getSystemService(AudioManager.class).isMusicActive()) best=null;
         }
         if(best==null && !SessionAccess.connected()) access=false;
+        if(spd.controller!=null && score<8) {
+            PlaybackState state=spd.controller.getPlaybackState();
+            if(best==null || (state!=null && state.getState()==PlaybackState.STATE_PLAYING)) {
+                best=spd.controller;
+                name="SPD • "+best.getPackageName();
+                access=true;
+            }
+        }
         if(current==null || best==null || !current.getSessionToken().equals(best.getSessionToken())) {
             if(current!=null) current.unregisterCallback(callback);
             current=best;

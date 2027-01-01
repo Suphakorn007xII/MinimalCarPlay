@@ -47,6 +47,7 @@ final class Dashboard {
         ImageView previous=a.image(R.drawable.next,"ก่อนหน้า",v->a.media.key(KeyEvent.KEYCODE_MEDIA_PREVIOUS));
         previous.setRotation(180);
         title=a.text("เพลง / Bluetooth",22,v->a.media.openInfo());
+        title.setOnLongClickListener(v->{a.media.spd.open();return true;});
         title.setSingleLine(false);
         title.setMaxLines(2);
         title.setPadding(a.p(14),0,a.p(4),0);

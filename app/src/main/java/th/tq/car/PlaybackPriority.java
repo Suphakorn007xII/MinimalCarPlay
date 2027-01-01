@@ -20,6 +20,6 @@ final class PlaybackPriority {
 
     static boolean bluetooth(String pkg) {
         String name=pkg.toLowerCase(java.util.Locale.ROOT);
-        return name.contains("bluetooth") || name.contains("btmusic") || name.contains("a2dpsink");
+        return name.equals("com.spd.bt") || name.contains("bluetooth") || name.contains("btmusic") || name.contains("a2dpsink");
     }
 }

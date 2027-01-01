@@ -14,6 +14,9 @@ public final class PlaybackCheck {
         assert rank(false,false,true,false,false)>rank(false,false,false,true,true);
         assert rank(true,false,false,false,false)==rank(true,false,false,true,true);
         assert PlaybackPriority.bluetooth("com.android.bluetooth");
+        assert PlaybackPriority.bluetooth("com.spd.bt");
+        assert PlaybackPriority.bluetooth("com.spd.bluetooth");
+        assert !PlaybackPriority.bluetooth("com.spd.spdmedia");
         assert PlaybackPriority.bluetooth("com.vendor.BTMusic");
         assert !PlaybackPriority.bluetooth("com.tencent.ibg.joox");
         System.out.println("Playback selection checks passed");
